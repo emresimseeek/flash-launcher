@@ -30,9 +30,6 @@ internal enum TopBarRequest
     /// <summary>Open Now Playing (the media chip).</summary>
     NowPlaying,
 
-    /// <summary>Open Flash AI.</summary>
-    Ai,
-
     /// <summary>Open the per-app audio mixer.</summary>
     AudioMixer,
 
@@ -45,7 +42,7 @@ internal enum TopBarRequest
 
 /// <summary>
 /// The thin bar across the top of a monitor: the Flash bolt, the app in front and its menu items on the left; the
-/// playing track in the middle unless the island shows it; the AI button, audio, timer, system load and the clock
+/// playing track in the middle unless the island shows it; the audio, timer, system load and the clock
 /// on the right. A tool window that never activates on show; only its buttons take a click. Every look value is a
 /// design token.
 /// </summary>
@@ -56,7 +53,6 @@ internal sealed partial class TopBarWindow : Window
     private readonly Button _menuItems;
     private readonly Button _media;
     private readonly TextBlock _mediaText;
-    private readonly Button _ai;
     private readonly Button _audio;
     private readonly SymbolIcon _audioIcon;
     private readonly TextBlock _audioText;
@@ -88,8 +84,6 @@ internal sealed partial class TopBarWindow : Window
         _media = ShellUi.ChipButton(ShellUi.IconText(Symbol.Play, _mediaText), "Now playing", "flash.topbar.media", () => Raise(TopBarRequest.NowPlaying));
         var center = Zone(HorizontalAlignment.Center, _media);
 
-        _ai = ShellUi.ChipButton(new SymbolIcon(Symbol.Message) { Foreground = ShellUi.BrushOf("FlashHudTextBrush") },
-            "Ask Flash AI", "flash.topbar.ai", () => Raise(TopBarRequest.Ai));
         _audioText = ShellUi.Label("flash.topbar.audio.text", FlashTokens.Font.Size.Footer);
         var audioRow = ShellUi.IconText(Symbol.Volume, _audioText);
         _audioIcon = (SymbolIcon)audioRow.Children[0];
@@ -104,7 +98,7 @@ internal sealed partial class TopBarWindow : Window
         clockRow.Children.Add(_dateText);
         clockRow.Children.Add(_clockText);
         _clock = ShellUi.ChipButton(clockRow, "Open calendar", "flash.topbar.clock", () => Raise(TopBarRequest.Calendar));
-        var right = Zone(HorizontalAlignment.Right, _ai, _audio, _timer, _stats, _clock);
+        var right = Zone(HorizontalAlignment.Right, _audio, _timer, _stats, _clock);
 
         _root = new Grid
         {
@@ -150,7 +144,6 @@ internal sealed partial class TopBarWindow : Window
         _menuItems.Visibility = Show(view.ShowMenuItems);
         _media.Visibility = Show(view.ShowMedia);
         _mediaText.Text = view.MediaText;
-        _ai.Visibility = Show(view.ShowAi);
         _audio.Visibility = Show(view.ShowAudio);
         _audioIcon.Symbol = view.Audio.IsMuted ? Symbol.Mute : Symbol.Volume;
         _audioText.Text = view.Audio.Text;

@@ -328,9 +328,6 @@ public partial class App
             case TopBarRequest.NowPlaying:
                 ((IActionHost)this).ShowScope(Flash.Core.SearchScope.NowPlaying, openPanel: true);
                 break;
-            case TopBarRequest.Ai:
-                RunAiCommand("ai_quick");
-                break;
             case TopBarRequest.AudioMixer:
                 RunAudioMixerAction(Flash.Kit.Display.AudioMixerActionKind.ToggleHud);
                 break;

@@ -188,10 +188,6 @@ extension AppDelegate {
             }
         case "quick_note":
             openFlashNotesWindow(target: "new")
-        case "ai_chat":
-            openAiChat(chatID: arg.isEmpty ? nil : arg)
-        case "new_ai_chat":
-            openQuickAi()
         case "system_monitor":
             controller?.enter(.monitor)
         case "battery_health":

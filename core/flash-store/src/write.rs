@@ -5,13 +5,6 @@ use std::time::{Duration, Instant};
 
 use rusqlite::TransactionBehavior;
 
-use crate::ai::{
-    AiChatRow, AiCommandRow, AiMemoryRow, AiMessageRow, AiModelCacheRow, AiQuickHistoryRow,
-    clear_ai_memories, clear_ai_quick_history, delete_ai_chat, delete_ai_command, delete_ai_memory,
-    delete_ai_message, delete_ai_messages_after, delete_ai_model_cache_provider, put_ai_chat,
-    put_ai_command, put_ai_memory, put_ai_message, put_ai_model_cache, put_ai_quick_history,
-    replace_ai_model_cache_provider,
-};
 use crate::calc_history::{CalcHistoryPut, put_calc_history};
 use crate::calendar::{
     CalendarAccountRow, CalendarEventRow, CalendarSourceRow, clear_all_calendar_events,
@@ -346,61 +339,6 @@ pub enum WriteOp {
     },
     /// Deletes all Dictation history entries.
     DictationHistoryClear,
-    /// Inserts or replaces one custom AI command.
-    AiCommandPut(AiCommandRow),
-    /// Deletes one custom AI command.
-    AiCommandDelete {
-        /// Command identifier.
-        id: String,
-    },
-    /// Inserts or replaces one AI chat header.
-    AiChatPut(AiChatRow),
-    /// Deletes one AI chat and all its messages.
-    AiChatDelete {
-        /// Chat identifier.
-        id: String,
-    },
-    /// Inserts or replaces one AI chat message.
-    AiMessagePut(AiMessageRow),
-    /// Deletes one AI chat message by id.
-    AiMessageDelete {
-        /// Message identifier.
-        id: String,
-    },
-    /// Deletes all AI chat messages in `chat_id` strictly after `after_created_at`.
-    AiMessagesDeleteAfter {
-        /// Owning chat identifier.
-        chat_id: String,
-        /// Exclusive lower timestamp bound (Unix ms).
-        after_created_at: i64,
-    },
-    /// Inserts or replaces one cached discovered AI model row.
-    AiModelCachePut(AiModelCacheRow),
-    /// Replaces all cached discovered AI models for one provider.
-    AiModelCacheReplace {
-        /// Provider identifier.
-        provider: String,
-        /// Replacement model cache rows.
-        rows: Vec<AiModelCacheRow>,
-    },
-    /// Deletes all cached discovered AI models for one provider.
-    AiModelCacheDeleteProvider {
-        /// Provider identifier.
-        provider: String,
-    },
-    /// Inserts or replaces one local AI memory entry.
-    AiMemoryPut(AiMemoryRow),
-    /// Deletes one local AI memory entry.
-    AiMemoryDelete {
-        /// Memory identifier.
-        id: String,
-    },
-    /// Deletes all local AI memories.
-    AiMemoryClear,
-    /// Inserts or replaces one Quick AI history entry.
-    AiQuickHistoryPut(AiQuickHistoryRow),
-    /// Deletes all Quick AI history entries.
-    AiQuickHistoryClear,
 }
 
 impl WriteOp {
@@ -684,21 +622,6 @@ fn apply_content_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), 
         | WriteOp::DictationHistoryPut(_)
         | WriteOp::DictationHistoryDelete { .. }
         | WriteOp::DictationHistoryClear => apply_focus_dictation_op(tx, op),
-        WriteOp::AiCommandPut(_)
-        | WriteOp::AiCommandDelete { .. }
-        | WriteOp::AiChatPut(_)
-        | WriteOp::AiChatDelete { .. }
-        | WriteOp::AiMessagePut(_)
-        | WriteOp::AiMessageDelete { .. }
-        | WriteOp::AiMessagesDeleteAfter { .. }
-        | WriteOp::AiModelCachePut(_)
-        | WriteOp::AiModelCacheReplace { .. }
-        | WriteOp::AiModelCacheDeleteProvider { .. }
-        | WriteOp::AiMemoryPut(_)
-        | WriteOp::AiMemoryDelete { .. }
-        | WriteOp::AiMemoryClear
-        | WriteOp::AiQuickHistoryPut(_)
-        | WriteOp::AiQuickHistoryClear => apply_ai_op(tx, op),
         WriteOp::Frecency { .. }
         | WriteOp::Pick { .. }
         | WriteOp::FrecencyDelete { .. }
@@ -830,35 +753,6 @@ fn apply_focus_dictation_op(
             delete_dictation_history(tx, id).map_err(write_dictation)
         }
         WriteOp::DictationHistoryClear => clear_dictation_history(tx).map_err(write_dictation),
-        _ => Ok(()),
-    }
-}
-
-fn apply_ai_op(tx: &rusqlite::Transaction<'_>, op: &WriteOp) -> Result<(), StoreError> {
-    let write_ai = |e| StoreError::sqlite("writing ai rows", e);
-    match op {
-        WriteOp::AiCommandPut(row) => put_ai_command(tx, row).map_err(write_ai),
-        WriteOp::AiCommandDelete { id } => delete_ai_command(tx, id).map_err(write_ai),
-        WriteOp::AiChatPut(row) => put_ai_chat(tx, row).map_err(write_ai),
-        WriteOp::AiChatDelete { id } => delete_ai_chat(tx, id).map_err(write_ai),
-        WriteOp::AiMessagePut(row) => put_ai_message(tx, row).map_err(write_ai),
-        WriteOp::AiMessageDelete { id } => delete_ai_message(tx, id).map_err(write_ai),
-        WriteOp::AiMessagesDeleteAfter {
-            chat_id,
-            after_created_at,
-        } => delete_ai_messages_after(tx, chat_id, *after_created_at).map_err(write_ai),
-        WriteOp::AiModelCachePut(row) => put_ai_model_cache(tx, row).map_err(write_ai),
-        WriteOp::AiModelCacheReplace { provider, rows } => {
-            replace_ai_model_cache_provider(tx, provider, rows).map_err(write_ai)
-        }
-        WriteOp::AiModelCacheDeleteProvider { provider } => {
-            delete_ai_model_cache_provider(tx, provider).map_err(write_ai)
-        }
-        WriteOp::AiMemoryPut(row) => put_ai_memory(tx, row).map_err(write_ai),
-        WriteOp::AiMemoryDelete { id } => delete_ai_memory(tx, id).map_err(write_ai),
-        WriteOp::AiMemoryClear => clear_ai_memories(tx).map_err(write_ai),
-        WriteOp::AiQuickHistoryPut(row) => put_ai_quick_history(tx, row).map_err(write_ai),
-        WriteOp::AiQuickHistoryClear => clear_ai_quick_history(tx).map_err(write_ai),
         _ => Ok(()),
     }
 }

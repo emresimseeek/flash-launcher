@@ -39,23 +39,6 @@ public enum DictationEngineKind: String, Sendable, Equatable, CaseIterable {
     }
 }
 
-/// Post-transcription AI cleanup mode (`[dictation_smart] ai_cleanup`).
-public enum DictationAICleanupMode: String, Sendable, Equatable, CaseIterable {
-    case auto
-    case onDevice = "on_device"
-    case flashAI = "flash_ai"
-    case off
-
-    public var title: String {
-        switch self {
-        case .auto: "Auto (On-Device)"
-        case .onDevice: "On-Device Only"
-        case .flashAI: "Flash AI"
-        case .off: "Off"
-        }
-    }
-}
-
 /// Live availability status of a dictation locale in Apple's Speech framework.
 public enum DictationLocaleStatus: String, Sendable, Equatable {
     case installedOnDevice
@@ -132,7 +115,7 @@ public enum DictationTarget: Equatable, Sendable {
     case cursor(bundleID: String?)
     /// Appended to today's Flash Note.
     case note
-    /// Handed to another Flash surface (Quick AI, AI Chat) through `DictationController.onHandoff`.
+    /// Handed to another Flash surface through `DictationController.onHandoff`.
     case handoff
 }
 
@@ -208,40 +191,12 @@ public struct DictationResolvedHints: Codable, Sendable, Equatable {
     public var effectiveTerms: [String]
 }
 
-/// The core's `ai_cleanup_prompt` reply.
-public struct DictationCleanupPrompts: Codable, Sendable, Equatable {
-    public var systemPrompt: String
-    public var userPrompt: String
-}
-
-/// The core's `ai_cleanup_validate` reply.
-public struct DictationCleanupValidation: Codable, Sendable, Equatable {
-    public var accepted: Bool
-    public var text: String
-    public var style: String
-
-    public var parsedStyle: DictationStyle { DictationStyle(rawValue: style) ?? .raw }
-}
-
-/// The core's `ai_cleanup_run` reply.
-public struct DictationAICleanupResult: Codable, Sendable, Equatable {
-    public var usedAi: Bool
-    public var provider: String
-    public var text: String
-    public var style: String
-
-    public var parsedStyle: DictationStyle { DictationStyle(rawValue: style) ?? .raw }
-}
-
 /// The core's `smart_status` reply.
 public struct DictationSmartStatus: Codable, Sendable, Equatable {
     public var phoneticCorrection: Bool
     public var autoContext: Bool
-    public var aiCleanup: String
     public var autoDownloadTurbo: Bool
     public var replacementCount: Int
-    public var localAiAvailable: Bool
-    public var flashAiAvailable: Bool
 }
 
 /// What the waveform pill shows.
@@ -287,39 +242,6 @@ public enum DictationJSON {
     public static func resolveHints(appID: String, language: String, contextTerms: [String]) -> String {
         FocusJSON.command(
             "resolve_hints", ["app_id": appID, "language": language, "context_terms": contextTerms])
-    }
-
-    public static func aiCleanupPrompt(
-        text: String, appID: String, language: String, style: DictationStyle? = nil, contextTerms: [String] = []
-    ) -> String {
-        var fields: [String: Any] = [
-            "text": text, "app_id": appID, "language": language, "context_terms": contextTerms,
-        ]
-        if let style { fields["style"] = style.rawValue }
-        return FocusJSON.command("ai_cleanup_prompt", fields)
-    }
-
-    public static func aiCleanupValidate(
-        original: String, candidate: String, appID: String, language: String, contextTerms: [String] = []
-    ) -> String {
-        FocusJSON.command(
-            "ai_cleanup_validate",
-            [
-                "original": original, "candidate": candidate, "app_id": appID,
-                "language": language, "context_terms": contextTerms,
-            ])
-    }
-
-    public static func aiCleanupRun(
-        text: String, appID: String, language: String, style: DictationStyle? = nil,
-        contextTerms: [String] = [], localOnly: Bool
-    ) -> String {
-        var fields: [String: Any] = [
-            "text": text, "app_id": appID, "language": language,
-            "context_terms": contextTerms, "local_only": localOnly,
-        ]
-        if let style { fields["style"] = style.rawValue }
-        return FocusJSON.command("ai_cleanup_run", fields)
     }
 
     public static func smartStatus() -> String {

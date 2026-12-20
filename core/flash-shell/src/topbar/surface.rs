@@ -505,11 +505,6 @@ impl Bar {
                     above: false,
                 });
             }
-            (Mouse::LeftUp, Spot::Chip(Chip::Ai)) => {
-                self.dismiss_tip();
-                self.card = None;
-                send(ctx.ui, "open_ai");
-            }
             (Mouse::LeftUp, Spot::Chip(Chip::Notifications)) => {
                 self.dismiss_tip();
                 self.card = None;
@@ -774,7 +769,6 @@ impl Bar {
             cards::TASK_MANAGER => send(ctx.ui, "open_task_manager"),
             cards::OPEN_SETTINGS => send(ctx.ui, "open_settings"),
             cards::WEATHER_REFRESH => send(ctx.ui, "weather_refresh"),
-            cards::AI_OPEN => send(ctx.ui, "open_ai"),
             cards::NOTIFICATION_CENTER => {
                 self.card = None;
                 let _ = crate::chips::shell_keys::notification_center();

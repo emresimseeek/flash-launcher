@@ -154,7 +154,6 @@ internal sealed partial class DesktopShellPage : UserControl
                 Note("Click the cup to keep the screen on. Stops when you click it again or Flash quits.")),
             Row("Wireless battery", Switch(s.ShowWirelessBatteryChip, "Show the charge of your wireless devices on the bar", shell.SetWirelessBatteryChip, "flash.settings.top-bar-wireless-battery"),
                 Note("Headsets, mice and keyboards that report a charge. Checked once a minute.")),
-            Row("AI button", Switch(s.ShowAiChip, "Show the Flash AI button on the bar", shell.SetAiChip, "flash.settings.top-bar-ai")),
             Row("Timer", Switch(s.ShowTimerChip, "Show a running timer on the bar", shell.SetTimerChip, "flash.settings.top-bar-timer")));
     }
 

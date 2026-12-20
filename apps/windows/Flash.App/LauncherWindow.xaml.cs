@@ -163,10 +163,6 @@ public sealed partial class LauncherWindow : Window, IPanelHost
             {
                 return;
             }
-            if (InlineAiText(Query.Text))
-            {
-                return;
-            }
             _textStamp = TimingProbe.Now();
             _session.TextChanged(Query.Text);
             ShowSearchHint();
@@ -352,7 +348,6 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     public void ShowPanel(ShowSource source)
     {
         RememberFront();
-        ShowingPanel?.Invoke();
         // With a prefetched home this builds nothing: the rows were laid out while the panel was hidden.
         _session?.BeforeShow();
         ShowWebPanel();
@@ -399,7 +394,6 @@ public sealed partial class LauncherWindow : Window, IPanelHost
         SetCtrlHeld(false);
         BeforeHide?.Invoke();
         UnhostPdfStudio(isLeavingScope: false);
-        HideInlineAi();
         HideWebPanel();
         // A pasted token never waits in a hidden window; the next show starts with an empty field.
         _connectView.ClearToken();
@@ -683,7 +677,7 @@ public sealed partial class LauncherWindow : Window, IPanelHost
     {
         OnCtrlKeyState(e, down: true);
         var control = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-        if (InlineAiKey(e, control) || WebPanelQueryKey(e, control) || PdfStudioKeyDown(e, control) || WidgetKey(e, control) || PanelKeys(e, control, Query, multiline: false) || MediaKey(e, control) || ConnectKey(e, control) || StoreSurfaceKey(e, control))
+        if (WebPanelQueryKey(e, control) || PdfStudioKeyDown(e, control) || WidgetKey(e, control) || PanelKeys(e, control, Query, multiline: false) || MediaKey(e, control) || ConnectKey(e, control) || StoreSurfaceKey(e, control))
         {
             return;
         }

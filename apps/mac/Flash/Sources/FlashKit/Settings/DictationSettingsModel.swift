@@ -61,9 +61,7 @@ public final class DictationSettingsModel {
     public var liveTyping = true
     public var phoneticCorrection = true
     public var autoContext = true
-    public var aiCleanupMode: DictationAICleanupMode = .auto
     public var autoDownloadTurbo = true
-    public var cleanupAvailability: DictationCleanupAvailability?
     public var vocabulary: [String] = []
     public var defaultVocabulary: [String] = []
     public var vocabularyInput = ""
@@ -120,8 +118,6 @@ public final class DictationSettingsModel {
         liveTyping = core.boolSetting("dictation.live_typing") ?? true
         phoneticCorrection = core.boolSetting("dictation_smart.phonetic_correction") ?? true
         autoContext = core.boolSetting("dictation_smart.auto_context") ?? true
-        aiCleanupMode =
-            DictationAICleanupMode(rawValue: core.stringSetting("dictation_smart.ai_cleanup") ?? "") ?? .auto
         autoDownloadTurbo = core.boolSetting("dictation_smart.auto_download_turbo") ?? true
         vocabulary = core.stringListSetting("dictation.vocabulary")
         replacements = core.stringMapSetting("dictation_smart.replacements")
@@ -147,8 +143,6 @@ public final class DictationSettingsModel {
         microphoneAuthorized = DictationPermissions.isMicrophoneAuthorized
         speechAuthorized = DictationPermissions.isSpeechAuthorized
         accessibilityAuthorized = CGPreflightPostEventAccess()
-        cleanupAvailability = SmartDictationCleanupService { [core] in core }.availability(
-            core: core, language: language)
     }
 
     public func reloadHistory() {
@@ -174,8 +168,6 @@ public final class DictationSettingsModel {
         if write("dictation_locale.language", TomlList.encodeString(normalized)) {
             language = normalized
             localeStatus = DictationLocaleCapabilities.probe(setting: normalized)
-            cleanupAvailability = SmartDictationCleanupService { [core] in core }.availability(
-                core: core, language: normalized)
         }
     }
 
@@ -238,12 +230,6 @@ public final class DictationSettingsModel {
     public func setAutoContext(_ on: Bool) {
         if write("dictation_smart.auto_context", TomlList.encodeBool(on)) {
             autoContext = on
-        }
-    }
-
-    public func setAICleanupMode(_ mode: DictationAICleanupMode) {
-        if write("dictation_smart.ai_cleanup", TomlList.encodeString(mode.rawValue)) {
-            aiCleanupMode = mode
         }
     }
 

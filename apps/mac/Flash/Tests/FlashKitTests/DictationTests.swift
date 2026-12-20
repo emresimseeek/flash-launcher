@@ -883,13 +883,11 @@ private struct DictationFixture {
         defer { model.detach() }
         #expect(model.phoneticCorrection == true)
         #expect(model.autoContext == true)
-        #expect(model.aiCleanupMode == .auto)
         #expect(model.autoDownloadTurbo == true)
         #expect(model.replacements.isEmpty)
 
         model.setPhoneticCorrection(false)
         model.setAutoContext(false)
-        model.setAICleanupMode(.flashAI)
         model.setAutoDownloadTurbo(false)
         model.setEngine(.hybridWhisper)
         model.setWhisperModel(.small)
@@ -898,7 +896,6 @@ private struct DictationFixture {
 
         #expect(model.phoneticCorrection == false)
         #expect(model.autoContext == false)
-        #expect(model.aiCleanupMode == .flashAI)
         #expect(model.autoDownloadTurbo == false)
         #expect(model.engine == .hybridWhisper)
         #expect(model.whisperModel == .small)
@@ -943,44 +940,6 @@ private struct DictationFixture {
             outputBase: URL(fileURLWithPath: "/tmp/o"), language: "en", vocabulary: [],
             durationSeconds: 25.0)
         #expect(!long.contains("-ac"), "clips >= 25 s use the full audio context")
-    }
-
-    @Test func cleanupServiceRefinesFinalTextAndCancelDiscardsLateDelivery() async throws {
-        let scratch = Scratch("dictation-cleanup-race")
-        let core = try Core(
-            dataDirectory: scratch.url.appending(path: "data"), features: [],
-            randomKey: Array(repeating: 0x37, count: 32)
-        ) { _ in }
-        let fakeCleanup = ScriptedCleanupService()
-        let engine = RecordingDictationEngine()
-        engine.transcript = .success("lazer bir tarafında enciniks keşi temizlenmiyor")
-        let ducker = DictationAudioDucker(volume: AudioVolumeController(output: DuckAudioOutput()))
-        let pill = FakePill()
-        let inserter = RecordingDictationInserter()
-        let controller = DictationController(
-            core: core, engineFor: { _ in engine }, ducker: ducker, pill: pill, inserter: inserter,
-            timers: ManualTimers(), log: RecordingLogSink(), cleanupService: fakeCleanup)
-        controller.contextHarvester = { _, _ in ["Valkey"] }
-
-        // 1) Normal Tier 2 refinement delivers cleaned text.
-        fakeCleanup.nextResult = DictationFormatted(
-            text: "Layer 1 tarafında Nginx cache'i temizlenmiyor", style: "code")
-        controller.commandInvoked(.cursor(bundleID: "com.microsoft.vscode"), fromHotkey: false)
-        controller.stop()
-        try await Task.sleep(for: .milliseconds(30))
-        #expect(inserter.inserted.count == 1)
-        #expect(inserter.inserted[0].text == "Layer 1 tarafında Nginx cache'i temizlenmiyor")
-
-        // 2) Cancel during pending cleanup discards late result cleanly.
-        fakeCleanup.holdContinuation = true
-        controller.commandInvoked(.cursor(bundleID: "com.microsoft.vscode"), fromHotkey: false)
-        controller.stop()
-        try await Task.sleep(for: .milliseconds(20))
-        controller.cancel()
-        fakeCleanup.releaseHeld(DictationFormatted(text: "STALE RESULT", style: "code"))
-        try await Task.sleep(for: .milliseconds(30))
-        #expect(inserter.inserted.count == 1)
-        #expect(!controller.isActive)
     }
 
     @Test func hybridModelResolutionPrefersConfiguredThenBase() throws {
@@ -1099,39 +1058,5 @@ private enum FixCommand {
             let json = String(data: data, encoding: .utf8)
         else { return "{}" }
         return json
-    }
-}
-
-@MainActor
-private final class ScriptedCleanupService: DictationCleanupService {
-    var nextResult: DictationFormatted?
-    var holdContinuation = false
-    private var pending: CheckedContinuation<DictationFormatted, Never>?
-
-    func cleanup(
-        tier1: DictationFormatted, rawText: String, appID: String,
-        language: String, contextTerms: [String], mode: DictationAICleanupMode
-    ) async -> DictationFormatted {
-        _ = (rawText, appID, language, contextTerms, mode)
-        if holdContinuation {
-            holdContinuation = false
-            return await withCheckedContinuation { cont in
-                pending = cont
-            }
-        }
-        return nextResult ?? tier1
-    }
-
-    func releaseHeld(_ formatted: DictationFormatted) {
-        let cont = pending
-        pending = nil
-        cont?.resume(returning: formatted)
-    }
-
-    func availability(core: CoreClient, language: String) -> DictationCleanupAvailability {
-        _ = (core, language)
-        return DictationCleanupAvailability(
-            onDeviceFoundationReady: true, onDeviceFoundationReason: "Ready",
-            localAiAvailable: false, flashAiAvailable: false)
     }
 }

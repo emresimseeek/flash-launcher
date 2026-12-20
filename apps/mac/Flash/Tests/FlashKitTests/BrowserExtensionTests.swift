@@ -121,18 +121,4 @@ private final class BrowserCoreFixture {
         let titles = collectTitles(menu).map { $0.lowercased() }
         #expect(!titles.contains { $0.contains("scroll") && ($0.contains("capture") || $0.contains("stitcher")) })
     }
-
-    // MARK: Flash AI @window Context Chip
-
-    @Test func aiContextTagSupportsWindowChipAndDropsBrowser() {
-        #expect(!AiContextTag.allCases.map(\.rawValue).contains("@browser"))
-        #expect(AiContextTag.allCases.contains(.window))
-        #expect(AiContextTag.window.rawValue == "@window")
-        #expect(NSImage(systemSymbolName: AiContextTag.window.symbol, accessibilityDescription: nil) != nil)
-        #expect(AiContextTag.mentioned(in: "Summarize @window please") == [.window])
-        #expect(AiContextTag.mentioned(in: "Compare @APP and @clipboard") == [.clipboard, .window])
-        #expect(AiContextTag.mentioned(in: "email@window.com").isEmpty)
-        #expect(AiContextChips.toggled(.window, in: "Summarize") == "Summarize @window ")
-        #expect(AiContextChips.toggled(.window, in: "Summarize @window") == "Summarize")
-    }
 }

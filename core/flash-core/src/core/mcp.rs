@@ -7,30 +7,22 @@
 //!   daemon on `:8137`, and starts zero background listeners unless `gateway_autostart = true` or
 //!   explicitly started by the user)
 //! - On-demand 500ms Live Watch tailer active ONLY while the Live Watch UI is open
-//! - Flash Local MCP Server (`flash`) + Flash AI `@mcp` tool discovery & execution bridge
+//! - Flash Local MCP Server (`flash`)
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
-use flash_mcp::acl::{
-    McpToolDescriptor, RateLimiter, client_max_tools, is_tool_allowed, list_pin_drifts,
-};
+use flash_mcp::acl::{McpToolDescriptor, list_pin_drifts};
 use flash_mcp::clients::list_clients;
 use flash_mcp::config::{McpConfig, ServerSummary, load_config, save_config_preserving};
 use flash_mcp::gateway::{EmbeddedGateway, GatewayLaunch};
 use flash_mcp::paths::McpPaths;
 use flash_mcp::token::{ensure_token, probe_gateway, read_token};
-use flash_mcp::traffic::{
-    CaptureMode, MAX_TRAFFIC_BODY_BYTES, append_traffic_event, count_today_traffic, make_event,
-    redact_and_truncate_json, redact_and_truncate_text,
-};
-use flash_mcp::upstream::{
-    LocalMcpHandler, attached_list_tools, attached_rpc, upstream_list_tools, upstream_rpc,
-};
+use flash_mcp::traffic::{CaptureMode, count_today_traffic};
+use flash_mcp::upstream::LocalMcpHandler;
 use serde::Serialize;
 use serde_json::{Value as JsonValue, json};
 
@@ -40,11 +32,6 @@ use crate::notice::Notice;
 use crate::search::Shared;
 use crate::settings::{SettingsSnapshot, Value};
 use crate::sync::lock;
-
-const AI_CLIENT_ID: &str = "flash-ai";
-const DEFAULT_AI_MAX_TOOLS: usize = 40;
-const AI_TOOL_TIMEOUT: Duration = Duration::from_secs(30);
-const AI_TOOL_OUTPUT_CAP_BYTES: usize = 8 * 1024;
 
 /// Live snapshot of `[mcp]` settings.
 #[expect(
@@ -142,23 +129,6 @@ impl McpSettings {
     }
 }
 
-/// Qualified tool descriptor returned to Flash AI `@mcp` sessions.
-#[derive(Debug, Clone)]
-pub struct AiMcpTool {
-    /// Qualified LLM function name (`mcp__<server>__<tool>`).
-    pub wire_name: String,
-    /// Owning MCP server name.
-    pub server: String,
-    /// Unprefixed MCP tool name.
-    pub tool: String,
-    /// Tool description.
-    pub description: String,
-    /// Tool input JSON Schema.
-    pub input_schema: JsonValue,
-    /// True when the tool is mutating/destructive.
-    pub is_mutating: bool,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GatewayMode {
     Stopped,
@@ -207,7 +177,6 @@ pub(crate) struct McpInner {
 /// Core-owned Flash MCP Hub service.
 pub struct McpService {
     pub(crate) inner: Arc<Mutex<McpInner>>,
-    ai_limiter: RateLimiter,
 }
 
 impl McpService {
@@ -230,7 +199,6 @@ impl McpService {
                 cached_tools: HashMap::new(),
                 version: flash_version,
             })),
-            ai_limiter: RateLimiter::default(),
         }
     }
 
@@ -399,219 +367,6 @@ impl McpService {
         }
     }
 
-    /// Returns ACL-filtered MCP tools available for Flash AI (`client = "flash-ai"`), optionally
-    /// restricted to one server (`@mcp:<server>`).
-    #[must_use]
-    pub fn list_ai_tools(&self, server_filter: Option<&str>) -> Vec<AiMcpTool> {
-        let (ai_enabled, paths, cfg, mode, bind_host, port, local_server) = {
-            let g = lock(&self.inner);
-            (
-                g.settings.enabled && g.settings.ai_tools_enabled,
-                g.paths.clone(),
-                g.config.load_full(),
-                g.mode,
-                g.settings.bind_host.clone(),
-                g.active_port,
-                g.local_server.clone(),
-            )
-        };
-        if !ai_enabled {
-            return Vec::new();
-        }
-        let max_tools = client_max_tools(&cfg, Some(AI_CLIENT_ID)).unwrap_or(DEFAULT_AI_MAX_TOOLS);
-        let mut out = Vec::new();
-
-        // 1. Built-in Flash Local MCP Server ("flash")
-        let want_flash = server_filter.is_none_or(|f| f.eq_ignore_ascii_case("flash"));
-        if want_flash && let Some(local) = &local_server {
-            for t in local.list_tools() {
-                if !is_tool_allowed(&cfg, "flash", Some(AI_CLIENT_ID), &t.name) {
-                    continue;
-                }
-                out.push(AiMcpTool {
-                    wire_name: qualify_ai_tool("flash", &t.name),
-                    server: "flash".into(),
-                    tool: t.name,
-                    description: t.description,
-                    input_schema: t.input_schema,
-                    is_mutating: t.is_mutating,
-                });
-                if out.len() >= max_tools {
-                    return out;
-                }
-            }
-        }
-
-        // 2. Configured upstream servers (via Attached gateway if attached, else direct/cached)
-        let token = read_token(&paths).ok().flatten();
-        let base_url = format!("http://{bind_host}:{port}");
-        for (srv_name, srv) in &cfg.servers {
-            if !srv.enabled {
-                continue;
-            }
-            if let Some(filter) = server_filter
-                && !srv_name.eq_ignore_ascii_case(filter)
-            {
-                continue;
-            }
-            let tools = if mode == GatewayMode::Attached {
-                attached_list_tools(
-                    &base_url,
-                    srv_name,
-                    Some(AI_CLIENT_ID),
-                    token.as_ref(),
-                    Duration::from_secs(5),
-                )
-                .unwrap_or_default()
-            } else {
-                lock(&self.inner)
-                    .cached_tools
-                    .get(srv_name)
-                    .cloned()
-                    .unwrap_or_else(|| {
-                        upstream_list_tools(srv, Duration::from_secs(5)).unwrap_or_default()
-                    })
-            };
-            for t in tools {
-                if !is_tool_allowed(&cfg, srv_name, Some(AI_CLIENT_ID), &t.name) {
-                    continue;
-                }
-                out.push(AiMcpTool {
-                    wire_name: qualify_ai_tool(srv_name, &t.name),
-                    server: srv_name.clone(),
-                    tool: t.name,
-                    description: t.description,
-                    input_schema: t.input_schema,
-                    is_mutating: t.is_mutating,
-                });
-                if out.len() >= max_tools {
-                    return out;
-                }
-            }
-        }
-        out
-    }
-
-    /// Executes one user-approved MCP tool call for Flash AI (`client = "flash-ai"`), enforcing
-    /// ACL + rate limiting + 30s timeout + 8KB output cap + redacted traffic event recording.
-    pub fn call_ai_tool(
-        &self,
-        server: &str,
-        tool: &str,
-        arguments: &JsonValue,
-    ) -> Result<String, Error> {
-        let (paths, cfg, mode, bind_host, port, capture_mode, local_server) = {
-            let g = lock(&self.inner);
-            if !g.settings.enabled || !g.settings.ai_tools_enabled {
-                return Err(Error::InvalidArgument {
-                    what: "MCP AI tools are disabled",
-                });
-            }
-            (
-                g.paths.clone(),
-                g.config.load_full(),
-                g.mode,
-                g.settings.bind_host.clone(),
-                g.active_port,
-                g.settings.capture_mode,
-                g.local_server.clone(),
-            )
-        };
-
-        if !is_tool_allowed(&cfg, server, Some(AI_CLIENT_ID), tool) {
-            let mut ev = make_event(server, Some(AI_CLIENT_ID), Some(tool), "denied", 0, false);
-            ev.error = Some("tool denied by flash-ai ACL".into());
-            append_traffic_event(&paths, capture_mode, &ev);
-            return Err(Error::InvalidArgument {
-                what: "tool denied by MCP access control",
-            });
-        }
-        let cpm = cfg.servers.get(server).and_then(|s| s.calls_per_minute);
-        if !self.ai_limiter.check_and_record(server, cpm) {
-            let mut ev = make_event(
-                server,
-                Some(AI_CLIENT_ID),
-                Some(tool),
-                "throttled",
-                0,
-                false,
-            );
-            ev.error = Some("rate limit exceeded".into());
-            append_traffic_event(&paths, capture_mode, &ev);
-            return Err(Error::InvalidArgument {
-                what: "MCP server rate limit exceeded",
-            });
-        }
-
-        let started = Instant::now();
-        let res = if server == "flash" && !cfg.servers.contains_key("flash") {
-            local_server.as_ref().map_or_else(
-                || {
-                    Err(flash_mcp::McpError::Disabled(
-                        "local server disabled".into(),
-                    ))
-                },
-                |l| l.call_tool(tool, arguments),
-            )
-        } else if mode == GatewayMode::Attached {
-            let token = read_token(&paths).ok().flatten();
-            let base = format!("http://{bind_host}:{port}");
-            attached_rpc(
-                &base,
-                server,
-                Some(AI_CLIENT_ID),
-                token.as_ref(),
-                "tools/call",
-                &json!({ "name": tool, "arguments": arguments }),
-                AI_TOOL_TIMEOUT,
-            )
-        } else if let Some(srv) = cfg.servers.get(server) {
-            upstream_rpc(
-                srv,
-                "tools/call",
-                &json!({ "name": tool, "arguments": arguments }),
-                AI_TOOL_TIMEOUT,
-            )
-        } else {
-            Err(flash_mcp::McpError::NotFound(server.to_owned()))
-        };
-
-        let dur = u64::try_from(started.elapsed().as_millis()).unwrap_or(0);
-        let args_preview =
-            redact_and_truncate_json(arguments, &cfg.capture.redact, MAX_TRAFFIC_BODY_BYTES);
-        match res {
-            Ok(val) => {
-                let mut ev = make_event(server, Some(AI_CLIENT_ID), Some(tool), "call", dur, true);
-                ev.args = Some(args_preview);
-                ev.response = Some(redact_and_truncate_json(
-                    &val,
-                    &cfg.capture.redact,
-                    MAX_TRAFFIC_BODY_BYTES,
-                ));
-                append_traffic_event(&paths, capture_mode, &ev);
-                Ok(extract_tool_output_capped(&val, AI_TOOL_OUTPUT_CAP_BYTES))
-            }
-            Err(e) => {
-                let mut ev = make_event(server, Some(AI_CLIENT_ID), Some(tool), "call", dur, false);
-                ev.args = Some(args_preview);
-                ev.error = Some(redact_and_truncate_text(
-                    &e.to_string(),
-                    &cfg.capture.redact,
-                    240,
-                ));
-                append_traffic_event(&paths, capture_mode, &ev);
-                Err(map_mcp_err(&e))
-            }
-        }
-    }
-
-    /// Checks whether `(server, tool)` is currently allowed for `flash-ai` ACL.
-    #[must_use]
-    pub fn is_ai_tool_allowed(&self, server: &str, tool: &str) -> bool {
-        let cfg = lock(&self.inner).config.load_full();
-        is_tool_allowed(&cfg, server, Some(AI_CLIENT_ID), tool)
-    }
-
     pub(super) fn start_gateway_internal(
         &self,
         port_override: Option<u16>,
@@ -696,58 +451,6 @@ impl McpService {
         emit_mcp_changed(shared.as_ref());
         Ok(())
     }
-}
-
-/// Formats a qualified Flash AI tool name `mcp__<server>__<tool>`.
-#[must_use]
-pub fn qualify_ai_tool(server: &str, tool: &str) -> String {
-    let s = sanitize_tool_part(server);
-    let t = sanitize_tool_part(tool);
-    format!("mcp__{s}__{t}")
-}
-
-fn sanitize_tool_part(raw: &str) -> String {
-    raw.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '_' | '-') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
-fn extract_tool_output_capped(result: &JsonValue, max_bytes: usize) -> String {
-    let raw = if let Some(arr) = result.get("content").and_then(JsonValue::as_array) {
-        let parts: Vec<&str> = arr
-            .iter()
-            .filter_map(|item| item.get("text").and_then(JsonValue::as_str))
-            .collect();
-        if parts.is_empty() {
-            serde_json::to_string(result).unwrap_or_default()
-        } else {
-            parts.join("\n")
-        }
-    } else {
-        serde_json::to_string(result).unwrap_or_default()
-    };
-    if raw.len() <= max_bytes {
-        return raw;
-    }
-    let suffix = "\n…[output capped at 8KB]";
-    let budget = max_bytes.saturating_sub(suffix.len());
-    let mut end = 0;
-    for (idx, ch) in raw.char_indices() {
-        if idx + ch.len_utf8() > budget {
-            break;
-        }
-        end = idx + ch.len_utf8();
-    }
-    let mut out = String::with_capacity(end + suffix.len());
-    out.push_str(&raw[..end]);
-    out.push_str(suffix);
-    out
 }
 
 fn resolve_paths(settings: &McpSettings) -> McpPaths {

@@ -63,7 +63,7 @@ public sealed partial class LauncherWindow
         {
             return new PanelContent.SearchOnly();
         }
-        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow() || MediaControllerNow() || _session.InEmojiScope || WebPanelNow() || ConnectNow() || InlineAiNow())
+        if (_pluginPage is { IsOpen: true } || (_store is not null && _session.Scope == SearchScope.Store) || MultilineNow() || MediaControllerNow() || _session.InEmojiScope || WebPanelNow() || ConnectNow())
         {
             return new PanelContent.Rows((int)FlashTokens.Launcher.MaxVisibleRows);
         }
@@ -135,12 +135,6 @@ public sealed partial class LauncherWindow
         var multilineAppeared = SetMultilineUp(multiline);
 
         if (RenderWebPanel())
-        {
-            HideWidgetStrip();
-            return;
-        }
-
-        if (RenderInlineAi())
         {
             HideWidgetStrip();
             return;
@@ -390,7 +384,7 @@ public sealed partial class LauncherWindow
     // Updates the top-left back pill, scope-specific placeholder, and bottom-left scope badge & title.
     private void UpdateScopeChrome()
     {
-        var inScope = _session is { InScope: true } || _pluginPage is { IsOpen: true } || InlineAiNow();
+        var inScope = _session is { InScope: true } || _pluginPage is { IsOpen: true };
         SearchMark.Visibility = inScope ? Visibility.Collapsed : Visibility.Visible;
         ScopeBackButton.Visibility = inScope ? Visibility.Visible : Visibility.Collapsed;
         if (_session is { InScope: true } s)
@@ -417,11 +411,7 @@ public sealed partial class LauncherWindow
 
     private void NavigateBackFromScope()
     {
-        if (InlineAiNow())
-        {
-            CloseInlineAi(clearField: true);
-        }
-        else if (_pluginPage is { IsOpen: true })
+        if (_pluginPage is { IsOpen: true })
         {
             _ = _pageNavigator?.Escape();
         }

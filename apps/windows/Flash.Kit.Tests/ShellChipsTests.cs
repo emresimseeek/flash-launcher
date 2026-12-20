@@ -103,9 +103,8 @@ public sealed class ShellChipsTests
         Assert.Equal(new string('a', 80), DesktopShellSession.CleanCity(new string('a', 120)));
 
         using var doc = JsonDocument.Parse(ShellHelperProtocol.Settings(
-            DesktopShellSettings.Default with { ShowAiChip = true, ShowTimerChip = false }, dark: true, icons: null));
+            DesktopShellSettings.Default with { ShowTimerChip = false }, dark: true, icons: null));
         var chips = doc.RootElement.GetProperty("top_bar").GetProperty("chips");
-        Assert.True(chips.GetProperty("ai").GetBoolean());
         Assert.True(chips.GetProperty("tray").GetBoolean());
         Assert.False(chips.GetProperty("timer").GetBoolean());
     }

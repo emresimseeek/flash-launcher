@@ -277,7 +277,6 @@ impl Core {
         }
         self.attach_sync(writer_handle.clone());
         self.attach_focus_and_dictation(writer_handle.clone())?;
-        self.attach_ai(writer_handle.clone())?;
         self.attach_mcp();
         self.attach_browser_bridge();
         self.attach_studio();
@@ -439,69 +438,6 @@ impl Core {
         Ok(())
     }
 
-    fn attach_ai(&self, writer: WriterHandle) -> Result<(), Error> {
-        let reader = flash_store::open_reader(&db_dir(&self.data_dir))?;
-        let commands = reader.load_ai_commands()?;
-        let chats = reader.load_ai_chats()?;
-        let mut messages = Vec::with_capacity(chats.len());
-        for chat in &chats {
-            let rows = reader.load_ai_messages(&chat.id)?;
-            messages.push((chat.id.clone(), rows));
-        }
-        let memories = reader.load_ai_memories()?;
-        let quick_history = reader.load_ai_quick_history()?;
-        let cached_models = reader.load_ai_model_cache()?;
-        let snap = self.settings.snapshot();
-        self.ai.attach(
-            writer,
-            Arc::clone(&self.search),
-            self.host_services.clone(),
-            crate::ai::AiSettings::from_snapshot(&snap),
-            commands,
-            chats,
-            messages,
-            memories,
-            quick_history,
-            cached_models,
-        );
-        if let Some(cmds_plugin) = &self.commands {
-            let initial: Vec<_> = self
-                .ai
-                .custom_commands_snapshot()
-                .into_iter()
-                .map(|c| crate::plugins::commands::CustomAiCommandEntry {
-                    id: c.id,
-                    title: c.title,
-                    slug: c.slug,
-                    icon: c.icon,
-                })
-                .collect();
-            if !initial.is_empty() {
-                cmds_plugin.set_custom_ai_commands(initial);
-            }
-            let cmds_for_obs = Arc::clone(cmds_plugin);
-            let search_for_obs = Arc::clone(&self.search);
-            self.ai.set_commands_observer(Arc::new(move |custom_cmds| {
-                let entries = custom_cmds
-                    .into_iter()
-                    .map(|c| crate::plugins::commands::CustomAiCommandEntry {
-                        id: c.id,
-                        title: c.title,
-                        slug: c.slug,
-                        icon: c.icon,
-                    })
-                    .collect();
-                cmds_for_obs.set_custom_ai_commands(entries);
-                search_for_obs.mark_stale();
-            }));
-        }
-        let ai_for_hook = Arc::clone(&self.ai);
-        self.settings.set_ai_hook(Arc::new(move |next_snap| {
-            ai_for_hook.on_settings_changed(next_snap);
-        }));
-        Ok(())
-    }
-
     fn attach_mcp(&self) {
         let snap = self.settings.snapshot();
         let mcp_settings = crate::core::mcp::McpSettings::from_snapshot(&snap);
@@ -520,7 +456,6 @@ impl Core {
         ));
         self.mcp
             .attach(Arc::clone(&self.search), local_server, mcp_settings);
-        self.ai.attach_mcp(Arc::clone(&self.mcp));
         let mcp_for_hook = Arc::clone(&self.mcp);
         self.settings.set_mcp_hook(Arc::new(move |next_snap| {
             mcp_for_hook.on_settings_changed(next_snap);
@@ -606,10 +541,6 @@ fn build_core(
     let dictation = builtins
         .dictation
         .unwrap_or_else(|| Arc::new(crate::dictation::DictationService::new(Arc::clone(&clock))));
-    let ai = Arc::new(crate::ai::AiService::new(
-        Arc::clone(&clock),
-        env!("CARGO_PKG_VERSION").to_owned(),
-    ));
     let mcp = Arc::new(crate::core::mcp::McpService::new(
         env!("CARGO_PKG_VERSION").to_owned(),
     ));
@@ -681,7 +612,6 @@ fn build_core(
         calendar_enabled: config.calendar,
         focus,
         dictation,
-        ai,
         mcp,
         browser_bridge,
         studio,

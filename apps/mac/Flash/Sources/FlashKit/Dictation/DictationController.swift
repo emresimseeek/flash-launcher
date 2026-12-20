@@ -21,7 +21,7 @@ public protocol DictationPillHosting: AnyObject {
 extension DictationOverlayPanel: DictationPillHosting {}
 
 /// Offline dictation anywhere: hotkey rules, audio ducking, waveform pill, Tier 1 vocabulary/
-/// phonetic/N-best canonicalization, optional Tier 2 AI cleanup, Tier 3 hybrid Whisper Base,
+/// phonetic/N-best canonicalization, Tier 2 contextual hints, hybrid Whisper Base,
 /// per-app styling, and finally paste (or Flash Note) + local history. Spoken text is never logged.
 @MainActor
 public final class DictationController {
@@ -38,7 +38,6 @@ public final class DictationController {
     private let pill: DictationPillHosting
     private let inserter: DictationInserting
     private let liveStreamer: LiveDictationStreamer?
-    private let cleanupService: DictationCleanupService?
     private let timers: RepeatingTimers
     private let log: LogSink
     private let now: @MainActor () -> Int64
@@ -52,7 +51,6 @@ public final class DictationController {
     private var defaultVocabulary: [String]?
     private var activeContextTerms: [String] = []
     private var deliverGeneration: UInt64 = 0
-    private var cleanupTask: Task<Void, Never>?
     private var commandHotkeyKeyCode: UInt32?
 
     /// Whether the hotkey's key is still down; set by the app for `hold` mode, nil in tests that
@@ -77,7 +75,6 @@ public final class DictationController {
         ducker: DictationAudioDucker, pill: DictationPillHosting, inserter: DictationInserting,
         timers: RepeatingTimers, log: LogSink,
         liveStreamer: LiveDictationStreamer? = nil,
-        cleanupService: DictationCleanupService? = nil,
         now: @escaping @MainActor () -> Int64 = { DictationMetrics.nowMs() }
     ) {
         self.core = core
@@ -86,7 +83,6 @@ public final class DictationController {
         self.pill = pill
         self.inserter = inserter
         self.liveStreamer = liveStreamer
-        self.cleanupService = cleanupService
         self.timers = timers
         self.log = log
         self.now = now
@@ -121,9 +117,6 @@ public final class DictationController {
     }
     public var autoContextEnabled: Bool {
         core.boolSetting("dictation_smart.auto_context") ?? true
-    }
-    public var aiCleanupMode: DictationAICleanupMode {
-        DictationAICleanupMode(rawValue: core.stringSetting("dictation_smart.ai_cleanup") ?? "") ?? .auto
     }
 
     /// Custom terms first, then the built-in list the core ships, for engines that take hints.
@@ -305,8 +298,6 @@ public final class DictationController {
     /// The one teardown every end runs: the sound comes back, the pill goes, the trigger resets.
     private func finishSession() {
         deliverGeneration &+= 1
-        cleanupTask?.cancel()
-        cleanupTask = nil
         stopHoldPoll()
         liveStreamer?.cancel()
         ducker.restore()
@@ -335,19 +326,8 @@ public final class DictationController {
         let tier1 = format(
             trimmed, appID: appID, language: language,
             contextTerms: contextTerms, alternatives: alternatives)
-        let cleanupMode = aiCleanupMode
-        guard let cleanupService, cleanupMode != .off else {
-            finalizeDeliver(tier1, target: target, appID: appID, duration: duration)
-            return
-        }
-        cleanupTask = Task { @MainActor [weak self] in
-            let cleaned = await cleanupService.cleanup(
-                tier1: tier1, rawText: trimmed, appID: appID,
-                language: language, contextTerms: contextTerms, mode: cleanupMode)
-            guard let self, self.deliverGeneration == generation, !Task.isCancelled else { return }
-            self.cleanupTask = nil
-            self.finalizeDeliver(cleaned, target: target, appID: appID, duration: duration)
-        }
+        _ = generation
+        finalizeDeliver(tier1, target: target, appID: appID, duration: duration)
     }
 
     private func finalizeDeliver(

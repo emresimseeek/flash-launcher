@@ -6,7 +6,7 @@ using Flash.Kit.Support;
 namespace Flash.App;
 
 /// <summary>
-/// What the shell helper's top bar chips ask of Flash: Flash AI, the quick timer (start, add a minute, open the
+/// What the shell helper's top bar chips ask of Flash: the quick timer (start, add a minute, open the
 /// timer pill) and the weather reading. The weather is read only while its chip is on and a city is set; only the
 /// city and its coordinates leave the machine, and neither is logged.
 /// </summary>
@@ -25,9 +25,6 @@ public partial class App
     {
         switch (code)
         {
-            case "open_ai":
-                OpenAiFromShell();
-                return true;
             case "timer_start":
                 var minutes = PayloadInt(payload, "minutes") ?? 5;
                 StartShellTimer(Math.Clamp(minutes, 1, 480));
@@ -47,21 +44,6 @@ public partial class App
             default:
                 return false;
         }
-    }
-
-    // Flash AI on: its chat window comes forward. Off: Settings opens at the AI page, where it is turned on.
-    private void OpenAiFromShell()
-    {
-        if (_ai is null)
-        {
-            return;
-        }
-        if (!_ai.Current.Enabled)
-        {
-            OpenSettingsWindow(new SettingsTarget(AiPageId, "", SettingsFocus.Plugin));
-            return;
-        }
-        ShowAiChat(null);
     }
 
     // Through the shell, as the Run box starts it: Task Manager asks for the highest rights the user has.

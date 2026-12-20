@@ -1,4 +1,3 @@
-using Flash.Kit.AI;
 using Flash.Kit.FilePeek;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Documents;
@@ -16,7 +15,7 @@ internal sealed partial class FilePeekWindow
     // Bumped whenever the panes are cleared, so a PDF that finishes rendering after the user moved on is dropped.
     private int _pdfTicket;
 
-    // Code is coloured with the same tokenizer and brushes as code in Flash AI; long files stay plain.
+    // Code is coloured with the shared tokenizer and brushes; long files stay plain.
     private void ShowText(FilePeekSnapshot snapshot)
     {
         if (!FilePeekLanguage.ShouldHighlight(snapshot))

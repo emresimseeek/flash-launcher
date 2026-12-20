@@ -359,7 +359,6 @@ impl Worker {
                     Notice::NotesChanged => Event::NotesChanged,
                     Notice::FocusChanged => Event::FocusChanged,
                     Notice::DictationChanged => Event::DictationChanged,
-                    Notice::AiChanged => Event::AiChanged,
                     Notice::McpChanged => Event::McpChanged,
                     Notice::BrowserBridgeChanged => Event::BrowserBridgeChanged,
                     Notice::StudioChanged => Event::StudioChanged,

@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Flash.Kit.AI;
+using Flash.Kit.FilePeek;
 
 namespace Flash.Kit.Tests;
 

@@ -130,9 +130,6 @@ public partial class App
                 ((IActionHost)this).HideForAction();
                 ((IActionPerformers)this).OpenNotesWindow(arg);
                 break;
-            case "ai_chat" or "new_ai_chat":
-                RunAiCommand("ai_chat");
-                break;
             case "quick_note":
                 ((IActionHost)this).HideForAction();
                 ((IActionPerformers)this).OpenNotesWindow(arg);

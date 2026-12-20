@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using Flash.Kit.Actions;
-using Flash.Kit.AI;
 using Flash.Kit.App;
 using Flash.Kit.Icons;
 using Flash.Kit.Mcp;
@@ -26,9 +25,9 @@ internal sealed class FakeMcpHost : IMcpHost
 }
 
 /// <summary>
-/// Milestone M5 (Flash MCP Hub &amp; Flash AI @mcp tool approval) tests on Windows:
+/// Milestone M5 (Flash MCP Hub) tests on Windows:
 /// hermetic real-core [mcp] settings, McpController lifecycle/CRUD/ACL/watch/doctor/local tools,
-/// McpPageModel validation, all 8 mcp.* row glyphs, tray status, and AI @mcp + tool_approve flows.
+/// McpPageModel validation, all 8 mcp.* row glyphs, and tray status.
 /// Never touches the user's live ~/.config/mcpgw or port 8137.
 /// </summary>
 public sealed class McpTests
@@ -331,134 +330,5 @@ public sealed class McpTests
 
         var none = TrayMenuModel.Items("Alt+Space", null, null);
         Assert.DoesNotContain(none, i => i.Command is TrayCommand.OpenMcpHub or TrayCommand.McpToggleGateway);
-    }
-
-    // 4. Flash AI @mcp context resolution and mandatory tool approval gate.
-
-    [Fact]
-    public void AiResolvesMcpContextTagAndServerFilter()
-    {
-        using var scratch = new Scratch("mcp-ai-ctx");
-        var (core, client, _) = HermeticCore(scratch);
-        using (core)
-        {
-            var ai = new AiController(new CoreAi(client), new FakeAiHost(), _ => { });
-            _ = ai.Refresh();
-            var resolved = ai.ResolveContext("list open issues with @mcp:github", ["@mcp"]);
-            Assert.True(resolved.WantsMcp);
-            Assert.Equal("github", resolved.McpServerFilter);
-            Assert.Contains("@mcp", AiValues.ContextTags);
-        }
-    }
-
-    [Fact]
-    public void AiToolApprovalFlowParsesPendingCallsAndSendsAllowOrDeny()
-    {
-        var awaitingJson = """
-        {
-          "stream_id": 42,
-          "status": "awaiting_tool_approval",
-          "mode": "quick",
-          "prompt": "list my notes @mcp",
-          "text": "",
-          "error": "",
-          "context_tags": ["@mcp"],
-          "started_at": 1000,
-          "pending_tool_calls": [
-            {
-              "call_id": "call_1",
-              "server": "flash",
-              "tool": "flash_notes_list",
-              "arguments_preview": "{\"limit\":5}",
-              "is_mutating": false,
-              "acl_allowed": true
-            }
-          ],
-          "tool_events": [
-            {
-              "call_id": "call_0",
-              "server": "flash",
-              "tool": "flash_tasks_list",
-              "status": "completed",
-              "summary": "3 tasks",
-              "duration_ms": 6
-            }
-          ]
-        }
-        """;
-        var doneJson = """
-        {
-          "stream_id": 42,
-          "status": "done",
-          "mode": "quick",
-          "prompt": "list my notes @mcp",
-          "text": "Here are your notes.",
-          "error": "",
-          "context_tags": ["@mcp"],
-          "started_at": 1000,
-          "pending_tool_calls": [],
-          "tool_events": [
-            {
-              "call_id": "call_1",
-              "server": "flash",
-              "tool": "flash_notes_list",
-              "status": "completed",
-              "summary": "2 notes",
-              "duration_ms": 4
-            }
-          ]
-        }
-        """;
-
-        var currentSnap = awaitingJson;
-        var scripted = new ScriptedAi
-        {
-            StateJson = $$"""{"enabled":true,"stream":{{awaitingJson}}}""",
-            Answer = cmd =>
-            {
-                if (cmd.Contains("\"op\":\"tool_approve\"", StringComparison.Ordinal))
-                {
-                    currentSnap = doneJson;
-                    return """{"ok":true,"stream_id":42,"call_id":"call_1"}""";
-                }
-                if (cmd.Contains("\"op\":\"stream_snapshot\"", StringComparison.Ordinal))
-                {
-                    return currentSnap;
-                }
-                return null;
-            },
-        };
-
-        var ai = new AiController(scripted, new FakeAiHost(), _ => { });
-        var streamChanges = 0;
-        ai.StreamChanged += () => streamChanges++;
-        _ = ai.Refresh();
-
-        Assert.True(ai.Stream.IsAwaitingToolApproval);
-        Assert.True(ai.Stream.IsActive);
-        Assert.Equal("Waiting for MCP tool approval…", AiValues.StatusLine(ai.Stream));
-        var pending = Assert.Single(ai.Stream.PendingToolCalls);
-        Assert.Equal("call_1", pending.CallId);
-        Assert.Equal("flash", pending.Server);
-        Assert.Equal("flash_notes_list", pending.Tool);
-        Assert.False(pending.IsMutating);
-        Assert.True(pending.AclAllowed);
-        Assert.Single(ai.Stream.ToolEvents);
-
-        // Approve (Allow Once).
-        Assert.True(ai.ApproveToolCall(42, "call_1", allow: true));
-        Assert.Contains(scripted.Sent, s => s.Contains("\"op\":\"tool_approve\"", StringComparison.Ordinal)
-            && s.Contains("\"stream_id\":42", StringComparison.Ordinal)
-            && s.Contains("\"call_id\":\"call_1\"", StringComparison.Ordinal)
-            && s.Contains("\"decision\":\"allow\"", StringComparison.Ordinal));
-        Assert.Equal(AiValues.StatusDone, ai.Stream.Status);
-        Assert.Empty(ai.Stream.PendingToolCalls);
-        Assert.True(streamChanges >= 1);
-
-        // Deny path.
-        Assert.True(ai.ApproveToolCall(42, "call_2", allow: false));
-        Assert.Contains(scripted.Sent, s => s.Contains("\"op\":\"tool_approve\"", StringComparison.Ordinal)
-            && s.Contains("\"call_id\":\"call_2\"", StringComparison.Ordinal)
-            && s.Contains("\"decision\":\"deny\"", StringComparison.Ordinal));
     }
 }

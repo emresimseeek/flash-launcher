@@ -35,7 +35,7 @@ public sealed class ShellSurfacesTests
         Assert.True(bar.GetProperty("enabled").GetBoolean());
         Assert.True(bar.GetProperty("reserve").GetBoolean());
         var chips = bar.GetProperty("chips");
-        string[] keys = ["clock", "calendar", "audio", "brightness", "battery", "network", "telemetry", "weather", "notifications", "privacy", "keep_awake", "wireless_battery", "ai", "tray", "timer"];
+        string[] keys = ["clock", "calendar", "audio", "brightness", "battery", "network", "telemetry", "weather", "notifications", "privacy", "keep_awake", "wireless_battery", "tray", "timer"];
         Assert.Equal(keys, chips.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.True(chips.GetProperty("weather").GetBoolean());
         Assert.False(chips.GetProperty("network").GetBoolean());
@@ -125,7 +125,7 @@ public sealed class ShellSurfacesTests
             .ToArray();
 
         Assert.Equal(["clock", "audio", "battery", "tray"], on);
-        Assert.False(d.ShowAiChip);
+        Assert.False(d.ShowTimerChip || d.ShowCalendarChip || d.ShowNetworkChip);
     }
 
     [Fact]

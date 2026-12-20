@@ -225,7 +225,7 @@ struct McpWatchView: View {
                     NSPasteboard.general.setString(content, forType: .string)
                     copiedBlockID = id
                     Task { @MainActor in
-                        try? await Task.sleep(for: AiMetrics.copyResetDelay)
+                        try? await Task.sleep(for: McpMetrics.copyResetDelay)
                         if copiedBlockID == id { copiedBlockID = nil }
                     }
                 } label: {

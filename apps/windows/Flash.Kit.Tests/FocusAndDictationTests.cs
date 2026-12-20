@@ -728,7 +728,6 @@ public sealed class FocusAndDictationTests
         Assert.Equal("base", odd.WhisperModel);
         Assert.Equal(DictationHotkeyMode.Hold, odd.HotkeyMode);
         Assert.True(read.PhoneticCorrection && read.AutoContext && read.AutoDownloadTurbo);
-        Assert.Equal("auto", read.AiCleanup);
     }
 
     [Fact]
@@ -761,17 +760,14 @@ public sealed class FocusAndDictationTests
             page.Reload();
             Assert.True(page.Settings.PhoneticCorrection);
             Assert.True(page.Settings.AutoContext);
-            Assert.Equal("auto", page.Settings.AiCleanup);
             Assert.True(page.Settings.AutoDownloadTurbo);
             page.SetPhoneticCorrection(false);
             page.SetAutoContext(false);
-            page.SetAiCleanup("flash_ai");
             page.SetAutoDownloadTurbo(false);
             Assert.True(page.SetReplacement("kaneo", "Kaneo"));
             page.Reload();
             Assert.False(page.Settings.PhoneticCorrection);
             Assert.False(page.Settings.AutoContext);
-            Assert.Equal("flash_ai", page.Settings.AiCleanup);
             Assert.False(page.Settings.AutoDownloadTurbo);
             Assert.Equal("Kaneo", Assert.Single(page.Replacements).Value);
             Assert.True(page.RemoveReplacement("kaneo"));
@@ -780,54 +776,4 @@ public sealed class FocusAndDictationTests
         }
     }
 
-    [Fact]
-    public async Task CancelDuringPendingAiCleanupDiscardsLateDelivery()
-    {
-        var enteredCleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var releaseCleanup = new ManualResetEventSlim();
-        var surface = new FakeSurface();
-        var engine = new FakeEngine { Transcript = "stale words" };
-        var historyAdded = 0;
-        var controller = new DictationController(
-            engine,
-            new MediaOutputDucker(new FakeOutput()),
-            surface,
-            json =>
-            {
-                if (json.Contains("\"ai_cleanup_run\"", StringComparison.Ordinal))
-                {
-                    enteredCleanup.TrySetResult();
-                    _ = releaseCleanup.Wait(TimeSpan.FromSeconds(5));
-                    return """{"usedAi":true,"provider":"ollama","text":"STALE CLEANED","style":"code"}""";
-                }
-                if (json.Contains("\"history_add\"", StringComparison.Ordinal))
-                {
-                    Interlocked.Increment(ref historyAdded);
-                }
-                return """{"text":"stale words","style":"code"}""";
-            },
-            (_, _) => "",
-            () => "code.exe",
-            () => new DictationSettings { AiCleanup = "auto" },
-            _ => { });
-
-        try
-        {
-            Assert.True(await controller.StartAsync(DictationTarget.Cursor));
-            var stopTask = controller.StopAsync();
-            await enteredCleanup.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            await controller.CancelAsync();
-            Assert.Equal(DictationPhase.Idle, controller.Phase);
-            releaseCleanup.Set();
-            await stopTask;
-
-            Assert.Equal(DictationPhase.Idle, controller.Phase);
-            Assert.Empty(surface.Inserted);
-            Assert.Equal(0, historyAdded);
-        }
-        finally
-        {
-            releaseCleanup.Set();
-        }
-    }
 }

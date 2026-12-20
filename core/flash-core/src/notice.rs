@@ -81,8 +81,6 @@ pub(crate) enum Notice {
     FocusChanged,
     /// Offline Dictation history changed.
     DictationChanged,
-    /// Flash AI state or active stream changed.
-    AiChanged,
     /// Flash MCP Hub state, servers, clients, ACL, or traffic watch changed.
     McpChanged,
     /// Flash Browser Extension bridge state, connections, or Focus rules changed.

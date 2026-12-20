@@ -30,9 +30,6 @@ public sealed record DesktopShellSettings
     /// <summary>Whether a bar shows on every monitor instead of the primary one only.</summary>
     public bool TopBarAllMonitors { get; init; }
 
-    /// <summary>Whether the bar shows the AI quick ask button.</summary>
-    public bool ShowAiChip { get; init; }
-
     /// <summary>Whether the bar shows the system tray popover button.</summary>
     public bool ShowTrayChip { get; init; } = true;
 
@@ -181,7 +178,6 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
                 TopBarEnabled = Flag(root, "top_bar", d.TopBarEnabled),
                 TopBarReserveSpace = Flag(root, "top_bar_reserve", d.TopBarReserveSpace),
                 TopBarAllMonitors = Flag(root, "top_bar_all_monitors", d.TopBarAllMonitors),
-                ShowAiChip = Flag(root, "chip_ai", d.ShowAiChip),
                 ShowTrayChip = Flag(root, "chip_tray", d.ShowTrayChip),
                 ShowAudioChip = Flag(root, "chip_audio", d.ShowAudioChip),
                 ShowTimerChip = Flag(root, "chip_timer", d.ShowTimerChip),
@@ -224,7 +220,6 @@ public sealed class FileDesktopShellStore(string path) : IDesktopShellStore
             writer.WriteBoolean("top_bar", settings.TopBarEnabled);
             writer.WriteBoolean("top_bar_reserve", settings.TopBarReserveSpace);
             writer.WriteBoolean("top_bar_all_monitors", settings.TopBarAllMonitors);
-            writer.WriteBoolean("chip_ai", settings.ShowAiChip);
             writer.WriteBoolean("chip_tray", settings.ShowTrayChip);
             writer.WriteBoolean("chip_audio", settings.ShowAudioChip);
             writer.WriteBoolean("chip_timer", settings.ShowTimerChip);
@@ -334,9 +329,6 @@ public sealed partial class DesktopShellSession(IDesktopShellStore store)
 
     /// <summary>Sets whether a bar shows on every monitor.</summary>
     public void SetAllMonitors(bool on) => Update(s => s with { TopBarAllMonitors = on });
-
-    /// <summary>Shows or hides the AI chip.</summary>
-    public void SetAiChip(bool on) => Update(s => s with { ShowAiChip = on });
 
     /// <summary>Shows or hides the system tray chip.</summary>
     public void SetTrayChip(bool on) => Update(s => s with { ShowTrayChip = on });

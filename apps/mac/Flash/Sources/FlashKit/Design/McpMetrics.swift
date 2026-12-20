@@ -6,6 +6,7 @@ import SwiftUI
 /// Token-backed sizes, spacing, radii, and Liquid Glass visual constants for Flash MCP Hub windows,
 /// Settings > MCP Hub, and the inline Flash AI `@mcp` Tool Approval Card.
 public enum McpMetrics {
+    public static let copyResetDelay: Duration = .milliseconds(1500)
     // Window geometry
     public static let windowWidth: CGFloat = 1000
     public static let windowHeight: CGFloat = 660

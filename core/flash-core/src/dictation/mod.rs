@@ -1,5 +1,5 @@
 //! Offline System-Wide Dictation core service: custom vocabulary canonicalization,
-//! Tier 1 phonetic/N-best correction, Tier 2 AI cleanup prompt/validation/runner,
+//! Tier 1 phonetic/N-best correction, Tier 2 contextual hints and bilingual Whisper prompts,
 //! app-aware auto-styling, and on-device Dictation History persistence.
 //!
 //! Spoken text, context hints, prompts, and model replies are never written to logs.
@@ -24,10 +24,7 @@ use crate::settings::{SettingsSnapshot, Table, Value};
 use crate::sync::lock;
 use crate::writer::WriterHandle;
 
-use self::cleanup::{
-    AI_CLEANUP_TOTAL_TIMEOUT, DictationAiTarget, build_cleanup_prompts, build_whisper_prompt,
-    effective_terms, run_ai_cleanup_blocking, validate_cleanup_output,
-};
+use self::cleanup::{build_whisper_prompt, effective_terms};
 use self::phonetics::{apply_phonetics_and_replacements, recover_from_alternatives};
 use self::styling::{DictationStyle, apply_style, resolve_style};
 use self::vocabulary::{DEFAULT_VOCABULARY, apply_vocabulary_with_locale, is_turkish_locale};
@@ -42,8 +39,6 @@ pub struct DictationSmartSettings {
     pub phonetic_correction: bool,
     /// Harvest transient in-memory app/context hints to bias recognition.
     pub auto_context: bool,
-    /// Post-transcription AI cleanup mode (`"auto"`, `"off"`, `"on_device"`, `"flash_ai"`).
-    pub ai_cleanup: String,
     /// Automatically download the Base model (`ggml-base.bin`, 142 MB) in hybrid mode.
     pub auto_download_turbo: bool,
     /// Custom `heard -> replacement` phrase corrections.
@@ -55,7 +50,6 @@ impl Default for DictationSmartSettings {
         Self {
             phonetic_correction: true,
             auto_context: true,
-            ai_cleanup: "auto".to_owned(),
             auto_download_turbo: true,
             replacements: BTreeMap::new(),
         }
@@ -72,9 +66,6 @@ impl DictationSmartSettings {
         }
         if let Some(v) = table.get("auto_context").and_then(Value::as_bool) {
             out.auto_context = v;
-        }
-        if let Some(v) = table.get("ai_cleanup").and_then(Value::as_str) {
-            v.clone_into(&mut out.ai_cleanup);
         }
         if let Some(v) = table.get("auto_download_turbo").and_then(Value::as_bool) {
             out.auto_download_turbo = v;
@@ -263,40 +254,6 @@ enum DictationCommand {
         #[serde(default)]
         context_terms: Vec<String>,
     },
-    AiCleanupPrompt {
-        text: String,
-        #[serde(default)]
-        app_id: String,
-        #[serde(default)]
-        language: String,
-        #[serde(default)]
-        style: Option<String>,
-        #[serde(default)]
-        context_terms: Vec<String>,
-    },
-    AiCleanupValidate {
-        original: String,
-        candidate: String,
-        #[serde(default)]
-        app_id: String,
-        #[serde(default)]
-        language: String,
-        #[serde(default)]
-        context_terms: Vec<String>,
-    },
-    AiCleanupRun {
-        text: String,
-        #[serde(default)]
-        app_id: String,
-        #[serde(default)]
-        language: String,
-        #[serde(default)]
-        style: Option<String>,
-        #[serde(default)]
-        context_terms: Vec<String>,
-        #[serde(default)]
-        local_only: bool,
-    },
     SmartStatus,
     HistoryAdd {
         text: String,
@@ -381,21 +338,12 @@ impl DictationService {
         inner.settings = DictationSettings::from_snapshot(snap);
     }
 
-    /// Executes one JSON-encoded Dictation command without external AI resolution.
-    pub fn handle_command_json(&self, raw: &str) -> Result<String, Error> {
-        self.handle_command_json_with_ai(raw, &|_| None)
-    }
-
-    /// Executes one JSON-encoded Dictation command using `ai_resolver` for optional Tier 2 AI runs.
+    /// Executes one JSON-encoded Dictation command.
     #[expect(
         clippy::too_many_lines,
         reason = "single JSON command dispatcher across dictation operations"
     )]
-    pub(crate) fn handle_command_json_with_ai(
-        &self,
-        raw: &str,
-        ai_resolver: &dyn Fn(bool) -> Option<DictationAiTarget>,
-    ) -> Result<String, Error> {
+    pub fn handle_command_json(&self, raw: &str) -> Result<String, Error> {
         let cmd: DictationCommand =
             serde_json::from_str(raw).map_err(|_| Error::InvalidArgument {
                 what: "dictation command json",
@@ -446,124 +394,13 @@ impl DictationService {
                     "effectiveTerms": terms,
                 }))
             }
-            DictationCommand::AiCleanupPrompt {
-                text,
-                app_id,
-                language,
-                style,
-                context_terms,
-            } => {
-                let settings = lock(&self.inner).settings.clone();
-                let resolved_style = style
-                    .as_deref()
-                    .and_then(DictationStyle::parse)
-                    .unwrap_or_else(|| {
-                        resolve_style(&app_id, settings.auto_styling, &settings.app_styles)
-                    });
-                let lang = pick_language(&language, &settings.language);
-                let ctx = if settings.smart.auto_context {
-                    context_terms.as_slice()
-                } else {
-                    &[]
-                };
-                let (system_prompt, user_prompt) =
-                    build_cleanup_prompts(&text, resolved_style, lang, &settings.vocabulary, ctx);
-                to_json(&serde_json::json!({
-                    "systemPrompt": system_prompt,
-                    "userPrompt": user_prompt,
-                }))
-            }
-            DictationCommand::AiCleanupValidate {
-                original,
-                candidate,
-                app_id,
-                language,
-                context_terms,
-            } => {
-                let settings = lock(&self.inner).settings.clone();
-                let style = resolve_style(&app_id, settings.auto_styling, &settings.app_styles);
-                let lang = pick_language(&language, &settings.language);
-                if let Some(accepted) = validate_cleanup_output(&original, &candidate) {
-                    let styled =
-                        format_pipeline(&accepted, style, lang, &settings, &context_terms, &[]);
-                    to_json(&serde_json::json!({
-                        "accepted": true,
-                        "text": styled,
-                        "style": style.as_str(),
-                    }))
-                } else {
-                    let fallback =
-                        format_pipeline(&original, style, lang, &settings, &context_terms, &[]);
-                    to_json(&serde_json::json!({
-                        "accepted": false,
-                        "text": fallback,
-                        "style": style.as_str(),
-                    }))
-                }
-            }
-            DictationCommand::AiCleanupRun {
-                text,
-                app_id,
-                language,
-                style,
-                context_terms,
-                local_only,
-            } => {
-                let settings = lock(&self.inner).settings.clone();
-                let resolved_style = style
-                    .as_deref()
-                    .and_then(DictationStyle::parse)
-                    .unwrap_or_else(|| {
-                        resolve_style(&app_id, settings.auto_styling, &settings.app_styles)
-                    });
-                let lang = pick_language(&language, &settings.language);
-                let ctx = if settings.smart.auto_context {
-                    context_terms.as_slice()
-                } else {
-                    &[]
-                };
-                if let Some(target) = ai_resolver(local_only) {
-                    let (sys, usr) = build_cleanup_prompts(
-                        &text,
-                        resolved_style,
-                        lang,
-                        &settings.vocabulary,
-                        ctx,
-                    );
-                    if let Some(raw_reply) =
-                        run_ai_cleanup_blocking(&target, &sys, &usr, AI_CLEANUP_TOTAL_TIMEOUT)
-                        && let Some(clean) = validate_cleanup_output(&text, &raw_reply)
-                    {
-                        let styled =
-                            format_pipeline(&clean, resolved_style, lang, &settings, ctx, &[]);
-                        return to_json(&serde_json::json!({
-                            "usedAi": true,
-                            "provider": target.provider.id(),
-                            "text": styled,
-                            "style": resolved_style.as_str(),
-                        }));
-                    }
-                }
-                let fallback = apply_style(&text, resolved_style);
-                to_json(&serde_json::json!({
-                    "usedAi": false,
-                    "provider": "",
-                    "text": fallback,
-                    "style": resolved_style.as_str(),
-                }))
-            }
             DictationCommand::SmartStatus => {
                 let settings = lock(&self.inner).settings.clone();
-                let local_ai = ai_resolver(true).is_some();
-                let flash_ai = ai_resolver(false).is_some();
                 to_json(&serde_json::json!({
                     "phoneticCorrection": settings.smart.phonetic_correction,
                     "autoContext": settings.smart.auto_context,
-                    "aiCleanup": settings.smart.ai_cleanup,
                     "autoDownloadTurbo": settings.smart.auto_download_turbo,
                     "replacementCount": settings.smart.replacements.len(),
-                    "localAiAvailable": local_ai,
-                    "flashAiAvailable": flash_ai,
                 }))
             }
             DictationCommand::HistoryAdd {
@@ -775,16 +612,6 @@ mod tests {
                 .unwrap()
                 .starts_with("Türkçe ve İngilizce yazılım terimleri: Valkey")
         );
-
-        let validated: serde_json::Value = serde_json::from_str(
-            &svc.handle_command_json(
-                r#"{"op":"ai_cleanup_validate","original":"lazer bir enciniks keş","candidate":"Here is: Layer 1 Nginx cache","app_id":"com.microsoft.vscode","language":"tr-TR"}"#,
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(validated["accepted"], false);
-        assert_eq!(validated["text"], "Layer 1 Nginx cache");
 
         let added: serde_json::Value = serde_json::from_str(
             &svc.handle_command_json(

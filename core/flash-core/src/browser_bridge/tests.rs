@@ -485,7 +485,6 @@ fn loopback_bridge_auth_rpcs_focus_push_and_shutdown_cleanup() {
 )]
 fn browser_tab_placeholders_quicklink_prefer_existing_tab_and_at_browser_ai_context() {
     use crate::abi::QUICKLINK_OPENS_IN_DEFAULT;
-    use crate::ai::context::detect_context_tags;
     use crate::core::{Core, CoreConfig};
     use crate::plugins::quicklinks::QuicklinkInput;
     use crate::plugins::snippets::SnippetRenderRequest;
@@ -570,23 +569,6 @@ fn browser_tab_placeholders_quicklink_prefer_existing_tab_and_at_browser_ai_cont
             rq.link,
             "https://share.example.com/?url=https%3A%2F%2Fdocs.rs%2Fflash%2Flatest&title=Flash%20Crate%20Docs"
         );
-    }
-
-    // 3. `@browser` was removed from AI context; native `@window` replaces it cleanly.
-    assert_eq!(
-        detect_context_tags("Summarize @browser please"),
-        [] as [&str; 0]
-    );
-    let ai_resp = core.ai_command_json(
-        r#"{"op":"resolve_context","prompt":"Summarize @browser","context_tags":[]}"#,
-    );
-    assert!(ai_resp.is_ok(), "ai resolve_context failed: {ai_resp:?}");
-    if let Ok(raw) = ai_resp {
-        let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
-            panic!("invalid ai resolve_context json");
-        };
-        assert!(val.get("wants_browser").is_none());
-        assert_eq!(val["preamble"].as_str().unwrap_or(""), "");
     }
 
     // 4. Direct Root Search surfaces matching open browser tabs (capped at 5) and focuses on Enter.
