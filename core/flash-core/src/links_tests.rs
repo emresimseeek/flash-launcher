@@ -404,10 +404,6 @@ const LINKABLE_COMMANDS: &[&str] = &[
     "studio.widgets",
     "studio.e2ee_settings",
     "migrator.open",
-    "sparks.open",
-    "sparks.new",
-    "sparks.automations",
-    "sparks.mcp",
 ];
 
 const REFUSED_COMMANDS: &[&str] = &[

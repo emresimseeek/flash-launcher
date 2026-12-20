@@ -89,6 +89,4 @@ pub(crate) enum Notice {
     BrowserBridgeChanged,
     /// Theme Studio, Root Widgets, Encrypted Backups, BYO-Folder Sync, or Cloud E2EE state changed.
     StudioChanged,
-    /// Flash Agents projects, threads, runs, approvals, automations, or ambient presence changed.
-    AgentsChanged,
 }

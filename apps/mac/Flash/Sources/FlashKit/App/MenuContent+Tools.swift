@@ -28,18 +28,6 @@ extension MainMenuBarController {
             })
         menu.addItem(.separator())
         menu.addItem(
-            submenuItem("Flash Sparks", symbol: "sparkles") { sub in
-                sub.addItem(infoItem(model.sparksPresenceLabel))
-                sub.addItem(.separator())
-                sub.addItem(actionItem("Open Flash Sparks", action: actions.openSparks))
-                if let tool = model.sparksTopApprovalTool {
-                    sub.addItem(.separator())
-                    sub.addItem(infoItem("Approval Needed: \(tool)"))
-                    sub.addItem(actionItem("Allow Once", action: actions.approveTopSparks))
-                    sub.addItem(actionItem("Deny", action: actions.denyTopSparks))
-                }
-            })
-        menu.addItem(
             submenuItem("MCP Hub", symbol: "server.rack") { sub in
                 sub.addItem(infoItem(model.mcpGatewaySummary))
                 sub.addItem(.separator())

@@ -147,9 +147,6 @@ extension AppDelegate {
             openWhatsNew: { [weak self] in self?.openWhatsNew() })
         actions.openMcpHub = { [weak self] in self?.openMcpHub() }
         actions.toggleMcpGateway = { [weak self] in self?.toggleMcpGateway() }
-        actions.openSparks = { [weak self] in self?.openSparks(threadId: self?.model.sparksPrimaryThreadId) }
-        actions.approveTopSparks = { [weak self] in self?.approveTopSparksRequest(decision: "allow_once") }
-        actions.denyTopSparks = { [weak self] in self?.approveTopSparksRequest(decision: "deny") }
         actions.switchToNightlyRecovery = { [weak self] in self?.switchToNightlyToRecover() }
         return actions
     }

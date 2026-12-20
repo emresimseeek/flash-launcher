@@ -184,10 +184,6 @@ public enum CommandSymbols {
         "studio.widgets": "square.grid.2x2",
         "studio.e2ee_settings": "key.icloud",
         "migrator.open": "arrow.down.doc",
-        "sparks.open": "bolt.square.fill",
-        "sparks.new": "square.and.pencil",
-        "sparks.automations": "clock.arrow.2.circlepath",
-        "sparks.mcp": "server.rack",
     ]
 
     /// The symbol for a command family, by the id's namespace, when a newer core sends an id this
@@ -229,7 +225,6 @@ public enum CommandSymbols {
         "mcp": "server.rack",
         "studio": "paintpalette",
         "migrator": "arrow.down.doc",
-        "sparks": "bolt.square.fill",
     ]
 
     /// One symbol per non-command row icon key (audio transports, timer/pomodoro/keep-awake states, text actions, window commands).

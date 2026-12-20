@@ -43,11 +43,7 @@ const GOLDEN: &[(usize, u64)] = &[
     (28, 0x78ba_56de_88f4_4cb1),
     (29, 0xfd70_77e1_44ba_a423),
     (30, 0x5285_002c_91cb_a7b7),
-    (31, 0x3392_f3fa_8329_1f83),
-    (32, 0xaa2c_b205_9097_7dbf),
-    (33, 0x4a8c_fc90_be43_fbd8),
-    (34, 0x2c17_4188_b245_2695),
-    (35, 0x4d17_17aa_79b3_b190),
+    (31, 0x4d17_17aa_79b3_b190),
 ];
 
 #[test]
@@ -114,15 +110,11 @@ fn every_step_names_its_owner() {
     assert_eq!(STEPS[23].owner, "notes");
     assert_eq!(STEPS[24].owner, "plugins");
     assert_eq!(STEPS[25].owner, "clipboard");
-    assert_eq!(STEPS[30].owner, "agents");
-    assert_eq!(STEPS[31].owner, "agents");
-    assert_eq!(STEPS[32].owner, "agents");
-    assert_eq!(STEPS[33].owner, "agents");
-    assert_eq!(STEPS[34].owner, "store");
+    assert_eq!(STEPS[30].owner, "store");
 }
 
 #[test]
 fn every_step_is_known() {
-    assert_eq!(super::known(), 35);
+    assert_eq!(super::known(), 31);
     assert_eq!(super::min_compatible_version(), 30);
 }

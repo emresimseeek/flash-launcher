@@ -120,13 +120,6 @@ struct AiChatView: View {
 
             Spacer(minLength: 0)
 
-            if let onPromote = model.onPromoteToSparks, let chatID = model.selectedChatID {
-                headerIconButton(
-                    symbol: "sparkles", active: false,
-                    help: "Promote to Flash Sparks", identifier: "flash.ai.chat.promoteSparks"
-                ) { onPromote(chatID) }
-            }
-
             headerIconButton(
                 symbol: model.isPinned ? "pin.fill" : "pin",
                 active: model.isPinned,

@@ -540,7 +540,7 @@ fn a_newer_database_fails_creation_before_anything_starts() {
         err,
         Error::DatabaseTooNew {
             found: 36,
-            known: 35
+            known: 31
         }
     ));
     assert_eq!(

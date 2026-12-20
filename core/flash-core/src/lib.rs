@@ -25,7 +25,6 @@ mod abi_scope;
 mod abi_tests;
 pub mod abi_web;
 mod action;
-pub mod agents;
 pub mod ai;
 pub mod backup;
 pub mod browser_bridge;

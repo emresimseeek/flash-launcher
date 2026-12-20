@@ -31,7 +31,6 @@ pub fn compact(live: Live) -> Size {
         Live::Idle => 112.0,
         Live::Media => 236.0,
         Live::Timer => 184.0,
-        Live::Sparks => 228.0,
         Live::Dictation => 200.0,
     };
     Size { w, h: COMPACT_H }
@@ -44,7 +43,6 @@ pub fn expanded(live: Live) -> Size {
         Live::Idle => Size { w: 216.0, h: 48.0 },
         Live::Media => MAX,
         Live::Timer => Size { w: 300.0, h: 112.0 },
-        Live::Sparks => Size { w: 324.0, h: 112.0 },
         Live::Dictation => Size { w: 312.0, h: 96.0 },
     }
 }

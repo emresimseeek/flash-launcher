@@ -19,48 +19,6 @@ fn seed_stable_rows(conn: &Connection) {
     .unwrap();
 }
 
-fn seed_all_sparks_rows(conn: &Connection) {
-    conn.execute_batch(
-        "INSERT INTO agent_projects (
-             id, name, root_path, environment_id, git_remote_norm, remote_exposed,
-             created_at, updated_at
-         ) VALUES ('p1', 'demo', '/repo', 'local', 'example.com/org/repo', 1, 10, 10);
-         INSERT INTO agent_threads (
-             id, project_id, parent_thread_id, title, environment_id, role,
-             interaction_mode, reasoning_effort, linked_pr_url, pr_watch_enabled,
-             remote_thread_id, remote_run_id, wake_parent, created_at, updated_at
-         ) VALUES
-             ('t1', 'p1', NULL, 'parent', 'local', 'lead', 'default', 'high', 'https://example.com/pr/1', 1, NULL, NULL, 0, 10, 10),
-             ('t2', 'p1', 't1', 'child', 'local', 'worker', 'plan', 'medium', NULL, 0, 'rt1', 'rr1', 1, 11, 11);
-         INSERT INTO agent_runs (
-             id, thread_id, driver, interaction_mode, reasoning_effort, started_at
-         ) VALUES ('r1', 't1', 'native', 'default', 'high', 10);
-         INSERT INTO agent_events (run_id, thread_id, seq, kind, payload_json, created_at)
-             VALUES ('r1', 't1', 1, 'text', '{}', 10);
-         INSERT INTO agent_approvals (
-             id, run_id, thread_id, call_id, tool_name, risk, created_at
-         ) VALUES ('a1', 'r1', 't1', 'c1', 'shell', 'low', 10);
-         INSERT INTO agent_automations (
-             id, project_id, name, prompt, schedule_kind, schedule_json, created_at, updated_at
-         ) VALUES ('auto1', 'p1', 'daily', 'hi', 'daily', '{}', 10, 10);
-         INSERT INTO agent_project_mcp_overrides (project_id, server_name, enabled, updated_at)
-             VALUES ('p1', 'srv', 1, 10);
-         INSERT INTO agent_project_mcp_trust (project_id, config_rel_path, sha256_hex, approved_at)
-             VALUES ('p1', '.mcp.json', 'abc', 10);
-         INSERT INTO agent_environments (
-             id, label, endpoint_url, fingerprint_hex, share_local_sessions, created_at, updated_at
-         ) VALUES ('e1', 'win', 'https://win.local', 'deadbeef', 1, 10, 10);
-         INSERT INTO agent_project_links (
-             local_project_id, environment_id, remote_project_id, updated_at
-         ) VALUES ('p1', 'e1', 'rp1', 10);
-         INSERT INTO agent_remote_outbox (target_peer_id, kind, payload_json, created_at)
-             VALUES ('e1', 'thread_upserted', '{}', 10);
-         INSERT INTO agent_remote_pending_ops (id, environment_id, op_kind, payload_json, created_at)
-             VALUES ('op1', 'e1', 'ping', '{}', 10);",
-    )
-    .unwrap();
-}
-
 fn assert_integrity(conn: &Connection) {
     let fk_violation: bool = conn
         .prepare("PRAGMA foreign_key_check")
@@ -111,12 +69,12 @@ fn assert_no_agent_or_meta_tables(conn: &Connection) {
 }
 
 #[test]
-fn schema_info_and_fresh_schema_meta_match_v35() {
-    let dir = temp_dir("schema-info-v35");
+fn schema_info_and_fresh_schema_meta_match_v31() {
+    let dir = temp_dir("schema-info-v31");
     let opened = open(&dir, DAY).unwrap();
-    assert_eq!(known(), 35);
+    assert_eq!(known(), 31);
     assert_eq!(min_compatible_version(), 30);
-    assert_eq!(schema_info().known_version, 35);
+    assert_eq!(schema_info().known_version, 31);
     assert_eq!(schema_info().min_compatible_version, 30);
 
     let min_compat: i64 = opened
@@ -137,7 +95,7 @@ fn schema_info_and_fresh_schema_meta_match_v35() {
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!((min_compat, last_writer), (30, 35));
+    assert_eq!((min_compat, last_writer), (30, 31));
 
     let mut stmt = opened
         .writer
@@ -153,7 +111,7 @@ fn schema_info_and_fresh_schema_meta_match_v35() {
     for expected in V30_KNOWN_TABLES {
         assert!(
             names.iter().any(|n| n == expected),
-            "missing V30 table after v35 migration: {expected}"
+            "missing V30 table after v31 migration: {expected}"
         );
     }
 }
@@ -193,7 +151,7 @@ fn pre_migration_backup_is_created_and_pruned_to_two() {
 
 #[test]
 fn schema_meta_allows_forward_compat_and_blocks_breaking_future_versions() {
-    for compat in [30_i64, 35_i64] {
+    for compat in [30_i64, 31_i64] {
         let dir_ok = temp_dir(&format!("schema-meta-ok-{compat}"));
         {
             let opened = open(&dir_ok, DAY).unwrap();
@@ -249,9 +207,9 @@ fn schema_meta_allows_forward_compat_and_blocks_breaking_future_versions() {
         match open(&dir_bad, DAY) {
             Err(StoreError::TooNew {
                 found: 36,
-                known: 35,
+                known: 31,
             }) => {}
-            other => panic!("{label}: expected TooNew(36, 35), got {other:?}"),
+            other => panic!("{label}: expected TooNew(36, 31), got {other:?}"),
         }
         assert_eq!(std::fs::read(dir_bad.join(DB_FILE)).unwrap(), before);
         assert_eq!(
@@ -264,96 +222,15 @@ fn schema_meta_allows_forward_compat_and_blocks_breaking_future_versions() {
 }
 
 #[test]
-fn step_by_step_downgrade_35_to_30_preserves_integrity_and_stable_rows() {
-    let dir = temp_dir("downgrade-stepwise-35-30");
+fn downgrade_31_to_30_creates_backup_and_preserves_stable_rows() {
+    let dir = temp_dir("downgrade-direct-31-30");
     {
         let opened = open(&dir, DAY).unwrap();
         seed_stable_rows(&opened.writer.conn);
-        seed_all_sparks_rows(&opened.writer.conn);
         assert_integrity(&opened.writer.conn);
     }
-
-    for target in [34_u32, 33, 32, 31, 30] {
-        assert!(prepare_downgrade(&dir, target).unwrap());
-        let conn = Connection::open(dir.join(DB_FILE)).unwrap();
-        let uv: u32 = conn
-            .pragma_query_value(None, "user_version", |r| r.get(0))
-            .unwrap();
-        assert_eq!(uv, target);
-        assert_integrity(&conn);
-        assert_stable_rows_intact(&conn);
-
-        if target == 31 {
-            let thread_count: i64 = conn
-                .query_row("SELECT count(*) FROM agent_threads", [], |r| r.get(0))
-                .unwrap();
-            assert_eq!(thread_count, 2);
-            let mut stmt = conn.prepare("PRAGMA table_info(agent_threads)").unwrap();
-            let cols: Vec<String> = stmt
-                .query_map([], |r| r.get(1))
-                .unwrap()
-                .map(Result::unwrap)
-                .collect();
-            assert_eq!(
-                cols,
-                vec![
-                    "id",
-                    "project_id",
-                    "title",
-                    "status",
-                    "driver",
-                    "model",
-                    "worktree_mode",
-                    "approval_policy",
-                    "worktree_path",
-                    "branch_name",
-                    "base_commit",
-                    "driver_sessions_json",
-                    "unread",
-                    "pinned",
-                    "archived",
-                    "created_at",
-                    "updated_at",
-                ]
-            );
-            let mut idx_stmt = conn
-                .prepare("SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'agent_threads'")
-                .unwrap();
-            let indexes: Vec<String> = idx_stmt
-                .query_map([], |r| r.get(0))
-                .unwrap()
-                .map(Result::unwrap)
-                .collect();
-            assert!(indexes.iter().any(|i| i == "idx_agent_threads_project"));
-            assert!(indexes.iter().any(|i| i == "idx_agent_threads_inbox"));
-        }
-
-        if target == 30 {
-            assert_no_agent_or_meta_tables(&conn);
-        }
-    }
-
-    let reopened = open(&dir, DAY).unwrap();
-    let uv: u32 = reopened
-        .writer
-        .conn
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert_eq!(uv, 35);
-    assert_integrity(&reopened.writer.conn);
-    assert_stable_rows_intact(&reopened.writer.conn);
-}
-
-#[test]
-fn direct_downgrade_35_to_30_creates_backup_and_preserves_stable_rows() {
-    let dir = temp_dir("downgrade-direct-35-30");
-    {
-        let opened = open(&dir, DAY).unwrap();
-        seed_stable_rows(&opened.writer.conn);
-        seed_all_sparks_rows(&opened.writer.conn);
-    }
     assert!(prepare_downgrade(&dir, 30).unwrap());
-    assert!(dir.join("backups/flash.db.nightly-v35").exists());
+    assert!(dir.join("backups/flash.db.nightly-v31").exists());
     let conn = Connection::open(dir.join(DB_FILE)).unwrap();
     let uv: u32 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
@@ -366,6 +243,16 @@ fn direct_downgrade_35_to_30_creates_backup_and_preserves_stable_rows() {
 
     // Calling again at the target version is a no-op.
     assert!(!prepare_downgrade(&dir, 30).unwrap());
+
+    let reopened = open(&dir, DAY).unwrap();
+    let uv: u32 = reopened
+        .writer
+        .conn
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(uv, 31);
+    assert_integrity(&reopened.writer.conn);
+    assert_stable_rows_intact(&reopened.writer.conn);
 }
 
 #[test]
@@ -377,7 +264,7 @@ fn prepare_downgrade_falls_back_to_backup_or_returns_too_new() {
         backup_database(
             &opened.writer.conn,
             &dir_fallback,
-            "flash.db.v35",
+            "flash.db.v31",
             "flash.db.v",
             2,
         )
@@ -392,14 +279,14 @@ fn prepare_downgrade_falls_back_to_backup_or_returns_too_new() {
             )
             .unwrap();
     }
-    assert!(prepare_downgrade(&dir_fallback, 35).unwrap());
+    assert!(prepare_downgrade(&dir_fallback, 31).unwrap());
     let reopened = open(&dir_fallback, DAY).unwrap();
     let uv: u32 = reopened
         .writer
         .conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(uv, 35);
+    assert_eq!(uv, 31);
     assert_stable_rows_intact(&reopened.writer.conn);
 
     let dir_none = temp_dir("downgrade-no-backup");
@@ -415,12 +302,12 @@ fn prepare_downgrade_falls_back_to_backup_or_returns_too_new() {
             )
             .unwrap();
     }
-    match prepare_downgrade(&dir_none, 35) {
+    match prepare_downgrade(&dir_none, 31) {
         Err(StoreError::TooNew {
             found: 36,
-            known: 35,
+            known: 31,
         }) => {}
-        other => panic!("expected TooNew(36, 35), got {other:?}"),
+        other => panic!("expected TooNew(36, 31), got {other:?}"),
     }
     assert!(!dir_none.join("backups/flash.db.nightly-v36").exists());
 }

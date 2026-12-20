@@ -1,12 +1,6 @@
 use super::*;
 
-const ALL: [Live; 5] = [
-    Live::Idle,
-    Live::Media,
-    Live::Timer,
-    Live::Sparks,
-    Live::Dictation,
-];
+const ALL: [Live; 4] = [Live::Idle, Live::Media, Live::Timer, Live::Dictation];
 
 #[test]
 fn every_shape_fits_the_window() {

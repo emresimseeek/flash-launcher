@@ -130,7 +130,6 @@ public struct AppServices {
                     .pack30C,
                     .pack30D,
                     .hostTools,
-                    .agents,
                     .pluginCoreCaps,
                     .pluginCommands,
                     .pluginRichUI,
