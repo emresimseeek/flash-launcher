@@ -4,6 +4,7 @@
 //! Settings > Integrations. Catalog data is loaded on `Scope::Packages` entry in a single runner
 //! slot and freed when the scope is left.
 
+pub mod linux;
 mod live;
 pub mod parse;
 mod view;
@@ -37,9 +38,8 @@ use parse::{
 };
 pub use view::{CatalogItem, PackagesCatalog};
 use view::{
-    PKG_INSTALL_NO_TERM, PKG_INSTALL_WITH_TERM, PKG_UP_TO_DATE, PKG_UPGRADE_NO_TERM,
-    PKG_UPGRADE_WITH_TERM, PackagesRootView, PackagesScopeView, ROOT_SEARCH_ACTIONS,
-    ROOT_UPGRADE_ACTIONS_NO_TERM, ROOT_UPGRADE_ACTIONS_WITH_TERM,
+    PKG_INSTALL_WITH_TERM, PKG_UPGRADE_WITH_TERM, PackagesRootView, PackagesScopeView,
+    ROOT_SEARCH_ACTIONS, ROOT_UPGRADE_ACTIONS_WITH_TERM,
 };
 
 /// Output cap for `brew formulae` (~40x the ~78 KB typical list).
@@ -68,7 +68,11 @@ pub static PACKAGES_SCHEMA: Schema = Schema {
         key: "enabled",
         kind: SettingKind::Bool,
         default: "false",
-        doc: "Show Homebrew (macOS) or winget (Windows) in Flash.",
+        doc: if cfg!(target_os = "linux") {
+            "Show pacman packages (and paru/yay AUR helper when installed) in Flash."
+        } else {
+            "Show Homebrew (macOS) or winget (Windows) in Flash."
+        },
         check: None,
         sync: SyncRule::Offer,
     }],
@@ -117,7 +121,11 @@ impl PackagesPlugin {
         search: Arc<Shared>,
         terminal_resolver: Option<Arc<TerminalResolver>>,
     ) -> Self {
-        let brew = find_system_brew();
+        let brew = if cfg!(target_os = "linux") {
+            linux::find_pacman()
+        } else {
+            find_system_brew()
+        };
         let brew_found = brew.is_some();
         Self {
             config_enabled,
@@ -156,7 +164,13 @@ impl PackagesPlugin {
     }
 
     fn refresh_brew_path(&self) {
-        let found = lock(&self.brew_override).clone().or_else(find_system_brew);
+        let found = lock(&self.brew_override).clone().or_else(|| {
+            if cfg!(target_os = "linux") {
+                linux::find_pacman()
+            } else {
+                find_system_brew()
+            }
+        });
         let brew_found = found.is_some();
         self.brew_path.store(Arc::new(found));
         let active = self.config_enabled && self.switch_on.load(Ordering::Acquire);
@@ -306,6 +320,15 @@ impl PackagesPlugin {
             .open_terminal_with_command(&home, &cmd, &shell)
             .ok_or(Error::NotFound { what: "terminal" })
     }
+    fn open_linux_terminal_command(&self, cmd: &str) -> Action {
+        let home = self.home_dir.to_string_lossy();
+        let shell = default_shell_program();
+        self.terminal_resolver
+            .as_ref()
+            .filter(|_| self.terminals_enabled)
+            .and_then(|r| r.open_terminal_with_command(&home, cmd, &shell))
+            .unwrap_or_else(|| Action::OpenTerminal(format!("\nwindow\n{home}\n\n{cmd}")))
+    }
 }
 
 #[expect(
@@ -322,6 +345,31 @@ fn run_brew_load_chain(
     catalog: &Arc<ArcSwap<PackagesCatalog>>,
     search: &Arc<Shared>,
 ) {
+    if cfg!(target_os = "linux") {
+        let Some(data) = linux::load_pacman_catalog(brew, runner, stop) else {
+            return;
+        };
+        let mut st = lock(load_state);
+        if st.scope_gen != scope_gen {
+            return;
+        }
+        st.formulae = data.repo_names;
+        st.casks = data.foreign_names;
+        st.installed = data.installed;
+        st.outdated = data.outdated;
+        let cat = PackagesCatalog::build(
+            &st.formulae,
+            &st.casks,
+            &st.installed,
+            &st.outdated,
+            true,
+            data.gap,
+        );
+        catalog.store(Arc::new(cat));
+        drop(st);
+        search.mark_stale();
+        return;
+    }
     let env = brew_load_env();
     let mut gap: Option<String> = None;
 
@@ -661,6 +709,10 @@ impl Plugin for PackagesPlugin {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "dispatches root, status, Linux pacman, and Homebrew install/upgrade actions"
+    )]
     fn activate(&self, stable_id: &str, _arg: &str, pick: Pick) -> Result<Action, Error> {
         if !self.config_enabled {
             return Err(Error::NotFound { what: "package" });
@@ -688,14 +740,26 @@ impl Plugin for PackagesPlugin {
         if stable_id == "brew.search" {
             return if brew.is_some() {
                 Ok(Action::ShowList("packages".to_owned()))
+            } else if cfg!(target_os = "linux") {
+                Ok(Action::ShowMessage("pacman not found.".to_owned()))
             } else {
                 Ok(Action::OpenUrl("https://brew.sh".to_owned()))
             };
         }
         if stable_id == "brew.upgrade_all" {
             let Some(brew) = brew else {
-                return Ok(Action::OpenUrl("https://brew.sh".to_owned()));
+                return if cfg!(target_os = "linux") {
+                    Ok(Action::ShowMessage("pacman not found.".to_owned()))
+                } else {
+                    Ok(Action::OpenUrl("https://brew.sh".to_owned()))
+                };
             };
+            if cfg!(target_os = "linux") {
+                let helper = linux::find_aur_helper().map(|(h, _)| h);
+                let cmd = linux::build_terminal_command(helper, linux::PacmanOp::UpgradeAll, None)
+                    .map_err(|_| Error::InvalidArgument { what: "package" })?;
+                return Ok(self.open_linux_terminal_command(&cmd));
+            }
             if pick == Pick::Alternate {
                 return self.open_in_terminal(&brew, "upgrade");
             }
@@ -715,8 +779,27 @@ impl Plugin for PackagesPlugin {
             .ok_or(Error::NotFound { what: "package" })?;
         let item = &cat.items[idx];
         let Some(brew) = brew else {
-            return Ok(Action::OpenUrl("https://brew.sh".to_owned()));
+            return if cfg!(target_os = "linux") {
+                Ok(Action::ShowMessage("pacman not found.".to_owned()))
+            } else {
+                Ok(Action::OpenUrl("https://brew.sh".to_owned()))
+            };
         };
+        if cfg!(target_os = "linux") {
+            return Ok(
+                match linux::activate_linux_item(
+                    &item.name,
+                    item.is_installed(),
+                    item.is_outdated(),
+                    pick,
+                )? {
+                    linux::LinuxActivate::Terminal(cmd) => self.open_linux_terminal_command(&cmd),
+                    linux::LinuxActivate::Details(name) => {
+                        Action::FlashCommand(format!("pkg_info:{name}"))
+                    }
+                },
+            );
+        }
         if item.is_outdated() {
             if pick == Pick::Alternate {
                 let flag = if is_cask { "--cask" } else { "--formula" };
@@ -881,49 +964,12 @@ impl Plugin for PackagesPlugin {
     }
 
     fn row_actions(&self, stable_id: &str, _place: RowPlace, out: &mut ActionsOut) {
-        if stable_id == "brew.search" {
-            out.extend(&ROOT_SEARCH_ACTIONS);
-            return;
-        }
-        if stable_id == "brew.upgrade_all" {
-            if self.can_run_in_terminal() {
-                out.extend(&ROOT_UPGRADE_ACTIONS_WITH_TERM);
-            } else {
-                out.extend(&ROOT_UPGRADE_ACTIONS_NO_TERM);
-            }
-            return;
-        }
-        if stable_id == "brew.status" {
-            return;
-        }
-        let (is_cask, name) = if let Some(n) = stable_id.strip_prefix("brew.formula.") {
-            (false, n)
-        } else if let Some(n) = stable_id.strip_prefix("brew.cask.") {
-            (true, n)
-        } else {
-            return;
-        };
-        let cat = self.catalog.load();
-        let Some(&idx) = cat.index_by_name.get(&(is_cask, name.to_owned())) else {
-            return;
-        };
-        let item = &cat.items[idx];
-        let can_term = self.can_run_in_terminal();
-        if item.is_outdated() {
-            if can_term {
-                out.extend(&PKG_UPGRADE_WITH_TERM);
-            } else {
-                out.extend(&PKG_UPGRADE_NO_TERM);
-            }
-        } else if !item.is_installed() {
-            if can_term {
-                out.extend(&PKG_INSTALL_WITH_TERM);
-            } else {
-                out.extend(&PKG_INSTALL_NO_TERM);
-            }
-        } else {
-            out.extend(&PKG_UP_TO_DATE);
-        }
+        view::write_row_actions(
+            &self.catalog.load(),
+            stable_id,
+            self.can_run_in_terminal(),
+            out,
+        );
     }
 
     fn shortcuts(&self, out: &mut Vec<Shortcut>) {

@@ -340,7 +340,12 @@ mod tests {
             },
             &Limits::default(),
         );
-        assert_eq!(found, GitFound::Found(fallback.clone()));
+        let expected = if cfg!(target_os = "linux") {
+            PathBuf::from("/usr/bin/git")
+        } else {
+            fallback.clone()
+        };
+        assert_eq!(found, GitFound::Found(expected));
 
         let too_old = disc.discover(
             &FakeProbe {

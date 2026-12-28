@@ -2,7 +2,7 @@
 
 #[cfg(unix)]
 pub use unix_support::pid_gone;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use unix_support::reset_sigpipe_default;
 #[cfg(windows)]
 pub use windows_support::{
@@ -14,20 +14,20 @@ mod unix_support {
     use std::os::raw::c_int;
     use std::time::{Duration, Instant};
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     const SIGPIPE: c_int = 13;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     const SIG_DFL: usize = 0;
     const ESRCH: i32 = 3;
 
     unsafe extern "C" {
         fn kill(pid: i32, sig: c_int) -> c_int;
         // `void (*signal(int, void (*)(int)))(int)`: a handler is a pointer-sized value.
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         fn signal(sig: c_int, handler: usize) -> usize;
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     /// Puts SIGPIPE back to its default disposition, as in an app that links Flash, for the whole
     /// process: only a test binary of its own may call it.
     pub fn reset_sigpipe_default() {

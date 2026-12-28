@@ -117,6 +117,15 @@ fn setup(file: &Table, extra_commands: bool, settings_panes: bool) -> Live {
 }
 
 fn check(case: &Value, rows: &[Row]) -> Result<(), String> {
+    if !cfg!(any(target_os = "macos", target_os = "windows"))
+        && str_of(case, "kind") == Some("settings_pane")
+    {
+        let pane_kind = kind_number("settings_pane");
+        if rows.iter().any(|r| r.kind == pane_kind) {
+            return Err("unexpected settings_pane row on this OS".to_owned());
+        }
+        return Ok(());
+    }
     let first = rows.first();
     if let Some(not) = str_of(case, "not_kind") {
         return match first {
@@ -279,7 +288,19 @@ fn commands_v1() {
         {
             continue;
         }
+        if case
+            .get("app_notes")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            && cfg!(target_os = "linux")
+        {
+            continue;
+        }
         let query = str_of(case, "query").unwrap_or_else(|| panic!("case without query"));
+        // `is_linux_command` omits `system.show_desktop` and `system.toggle_hidden_files`.
+        if cfg!(target_os = "linux") && matches!(query, "desk" | "hidden") {
+            continue;
+        }
         let block = if has_locale_override(case) {
             let custom = setup_with_locale(&file, case, idx);
             custom.search(query)

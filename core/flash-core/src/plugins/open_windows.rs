@@ -9,10 +9,11 @@ use flash_search::{Hit, KeySet, NO_KEY, Query, Sink, Tier, fold_into, search_key
 
 use crate::abi::{
     MAX_APP_STRING_BYTES, OPEN_WINDOW_FLAG_APP_HIDDEN, OPEN_WINDOW_FLAG_CAN_CLOSE,
-    OPEN_WINDOW_FLAG_CAN_FULL_SCREEN, OPEN_WINDOW_FLAG_CAN_HIDE_APP, OPEN_WINDOW_FLAG_CAN_MAXIMIZE,
-    OPEN_WINDOW_FLAG_CAN_MINIMIZE, OPEN_WINDOW_FLAG_FULL_SCREEN, OPEN_WINDOW_FLAG_MINIMIZED,
-    OPEN_WINDOW_FLAGS_MASK, Pick, PluginId, RecordKind, Scope,
+    OPEN_WINDOW_FLAG_CAN_FULL_SCREEN, OPEN_WINDOW_FLAG_CAN_MAXIMIZE, OPEN_WINDOW_FLAG_FULL_SCREEN,
+    OPEN_WINDOW_FLAG_MINIMIZED, OPEN_WINDOW_FLAGS_MASK, Pick, PluginId, RecordKind, Scope,
 };
+#[cfg(any(not(target_os = "linux"), test))]
+use crate::abi::{OPEN_WINDOW_FLAG_CAN_HIDE_APP, OPEN_WINDOW_FLAG_CAN_MINIMIZE};
 use crate::action::Action;
 use crate::error::Error;
 use crate::plugin::{Plugin, PluginView, Row, RowInput, RowScratch};
@@ -34,6 +35,7 @@ const CHUNK_CHECK: usize = 128;
 const SWITCH_TO_WINDOW: RowAction =
     RowAction::activate(Pick::Primary, ENTER, "Switch to Window", "Switch to Window");
 
+#[cfg(any(not(target_os = "linux"), test))]
 const MAC_MINIMIZE: RowAction = RowAction::other(
     RowActionKind::MinimizeWindow,
     Some(Shortcut::primary(ShortcutKey::Letter(b'M'), 0)),
@@ -65,6 +67,7 @@ const MAC_CLOSE: RowAction = RowAction::other(
 );
 // Window rows exist only while their app is running and the core already gates this entry on
 // CAN_HIDE_APP, so WHILE_RUNNING is intentionally omitted.
+#[cfg(any(not(target_os = "linux"), test))]
 const MAC_HIDE_APP: RowAction = RowAction::other(
     RowActionKind::HideApp,
     Some(Shortcut::primary(
@@ -74,6 +77,7 @@ const MAC_HIDE_APP: RowAction = RowAction::other(
     "Hide Application",
 );
 
+#[cfg(any(not(target_os = "linux"), test))]
 const WIN_MINIMIZE: RowAction = RowAction::other(
     RowActionKind::MinimizeWindow,
     Some(Shortcut::primary(ShortcutKey::Letter(b'M'), 0)),
@@ -87,6 +91,7 @@ const WIN_MAXIMIZE: RowAction = RowAction::other(
     )),
     "Maximize Window",
 );
+#[cfg(any(not(target_os = "linux"), test))]
 const WIN_CLOSE: RowAction = RowAction::other(
     RowActionKind::CloseWindow,
     Some(Shortcut::primary(
@@ -96,13 +101,20 @@ const WIN_CLOSE: RowAction = RowAction::other(
     "Close Window",
 );
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(not(target_os = "windows"), not(target_os = "linux")))]
 const RESERVED_ACTIONS: [RowAction; 5] = [
     SWITCH_TO_WINDOW,
     MAC_MINIMIZE,
     MAC_ENTER_FULL_SCREEN,
     MAC_CLOSE,
     MAC_HIDE_APP,
+];
+#[cfg(target_os = "linux")]
+const RESERVED_ACTIONS: [RowAction; 4] = [
+    SWITCH_TO_WINDOW,
+    MAC_ENTER_FULL_SCREEN,
+    WIN_MAXIMIZE,
+    MAC_CLOSE,
 ];
 #[cfg(target_os = "windows")]
 const RESERVED_ACTIONS: [RowAction; 4] = [SWITCH_TO_WINDOW, WIN_MINIMIZE, WIN_MAXIMIZE, WIN_CLOSE];
@@ -183,7 +195,30 @@ pub fn validate_open_windows(records: &[OpenWindowRecord]) -> Result<(), Error> 
     Ok(())
 }
 
+/// Emits the Linux/Hyprland row actions for one window's `flags`.
+/// Omits Minimize and Hide App because Hyprland has no honest minimize or macOS app-hide state.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn push_linux_window_actions(flags: u32, out: &mut ActionsOut) {
+    out.push(SWITCH_TO_WINDOW);
+    let can_full_screen = flags & OPEN_WINDOW_FLAG_CAN_FULL_SCREEN != 0;
+    let full_screen = flags & OPEN_WINDOW_FLAG_FULL_SCREEN != 0;
+    if can_full_screen {
+        out.push(if full_screen {
+            MAC_EXIT_FULL_SCREEN
+        } else {
+            MAC_ENTER_FULL_SCREEN
+        });
+    }
+    if flags & OPEN_WINDOW_FLAG_CAN_MAXIMIZE != 0 {
+        out.push(WIN_MAXIMIZE);
+    }
+    if flags & OPEN_WINDOW_FLAG_CAN_CLOSE != 0 {
+        out.push(MAC_CLOSE);
+    }
+}
+
 /// Emits the row actions for one window's `flags` using either the macOS or Windows table.
+#[cfg(any(not(target_os = "linux"), test))]
 pub(crate) fn push_window_actions(flags: u32, is_windows: bool, out: &mut ActionsOut) {
     out.push(SWITCH_TO_WINDOW);
     let minimized = flags & OPEN_WINDOW_FLAG_MINIMIZED != 0;
@@ -464,6 +499,9 @@ impl Plugin for OpenWindowsPlugin {
             .get(stable_id)
             .and_then(|&slot| view.entries.get(slot as usize))
             .map_or(0, |entry| entry.flags);
+        #[cfg(target_os = "linux")]
+        push_linux_window_actions(flags, out);
+        #[cfg(not(target_os = "linux"))]
         push_window_actions(flags, cfg!(target_os = "windows"), out);
     }
 

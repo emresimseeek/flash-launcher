@@ -107,8 +107,10 @@ fn search_titles(
 #[test]
 fn an_app_aware_command_is_listed_only_over_its_app() {
     let f = start("front-app-listed", true);
-    let expected_title = if cfg!(windows) {
+    let expected_title = if cfg!(target_os = "windows") {
         "Explorer Selection"
+    } else if cfg!(target_os = "linux") {
+        "File Manager Selection"
     } else {
         "Finder Selection"
     };
@@ -211,7 +213,12 @@ fn app_aware_commands_are_never_suggested_but_pins_show_anywhere() {
     let pinned_row = parsed
         .rows
         .iter()
-        .position(|r| r.title == "Finder Selection" || r.title == "Explorer Selection")
+        .position(|r| {
+            matches!(
+                r.title.as_str(),
+                "Finder Selection" | "Explorer Selection" | "File Manager Selection"
+            )
+        })
         .expect("pinned app-aware command should show in Home");
     let action = f
         .core

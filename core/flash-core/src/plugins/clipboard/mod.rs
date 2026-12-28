@@ -165,10 +165,13 @@ pub static CLIPBOARD_SCHEMA: Schema = Schema {
         SettingDescriptor {
             key: IGNORED_APPS_KEY,
             kind: SettingKind::StringList,
+            #[cfg(target_os = "linux")]
+            default: "[\"org.keepassxc.KeePassXC\", \"Bitwarden\", \"com.bitwarden.desktop\", \"1Password\"]",
+            #[cfg(not(target_os = "linux"))]
             // Passwords and Keychain Access show secrets; their bundle ids were read from the apps'
             // own Info.plist. On Windows they match nothing.
             default: "[\"com.apple.Passwords\", \"com.apple.keychainaccess\"]",
-            doc: "Apps whose copies never enter clipboard history, by bundle id or AUMID.",
+            doc: "Apps whose copies never enter clipboard history, by bundle id, AUMID, or window class.",
             check: Some(check_ignored_apps),
             sync: SyncRule::PLAIN,
         },

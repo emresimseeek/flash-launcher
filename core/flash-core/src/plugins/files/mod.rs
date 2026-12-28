@@ -42,12 +42,12 @@ use crate::settings::{Schema, Table};
 
 pub(crate) use self::actions::{
     ACTIONS as FILE_ACTIONS, EXTENDED_ACTIONS as FILE_EXTENDED_ACTIONS,
-    SHOW_INFO as FILE_SHOW_INFO, file_actions_with_options,
+    SHOW_INFO as FILE_SHOW_INFO, file_actions_for_os,
 };
 #[cfg(test)]
 pub(crate) use self::actions::{
     MAC_ACTIONS, MAC_EXTENDED_ACTIONS, MAC_SHOW_INFO, WINDOWS_ACTIONS, WINDOWS_EXTENDED_ACTIONS,
-    WINDOWS_SHOW_INFO, file_actions,
+    WINDOWS_SHOW_INFO, file_actions, file_actions_with_options,
 };
 pub(crate) use self::changes::own_batch;
 pub use self::changes::{FileChange, FileChangeKind, check_change_shape, is_clean_absolute};
@@ -438,7 +438,7 @@ impl Plugin for FilesPlugin {
         } else {
             actions::ACTIONS
         };
-        file_actions_with_options(
+        file_actions_for_os(
             table,
             is_dir,
             is_package,

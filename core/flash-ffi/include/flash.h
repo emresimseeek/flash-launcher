@@ -11252,8 +11252,7 @@ FlashStatus flash_agents_command_json(const struct FlashCore *core,
                                       struct FlashError **out_err);
 
 /**
- * Writes the current Flash AI state snapshot as a UTF-8 JSON string to `*out_json`
- * (free with `flash_string_free`). Never contains raw API keys.
+ * Reports that Flash AI is no longer available, clearing `*out_json`.
  *
  * # Safety
  * `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
@@ -11264,8 +11263,7 @@ FlashStatus flash_ai_state_json(const struct FlashCore *core,
                                 struct FlashError **out_err);
 
 /**
- * Executes one JSON-encoded Flash AI command (`cmd_json`) and writes the JSON response to
- * `*out_json` (free with `flash_string_free`).
+ * Reports that Flash AI is no longer available, clearing `*out_json`.
  *
  * # Safety
  * `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
@@ -12694,9 +12692,7 @@ FlashStatus flash_lookup_answer(const struct FlashCore *core,
 FlashStatus flash_lookup_clear(const struct FlashCore *core, struct FlashError **out_err);
 
 /**
- * Writes the current Flash MCP Hub state snapshot as a UTF-8 JSON string to `*out_json`
- * (free with `flash_string_free`). Never contains bearer tokens, env values, headers, or OAuth
- * secrets.
+ * Reports that Flash MCP Hub is no longer available, clearing `*out_json`.
  *
  * # Safety
  * `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
@@ -12707,8 +12703,7 @@ FlashStatus flash_mcp_state_json(const struct FlashCore *core,
                                  struct FlashError **out_err);
 
 /**
- * Executes one JSON-encoded Flash MCP Hub command (`cmd_json`) and writes the JSON response to
- * `*out_json` (free with `flash_string_free`).
+ * Reports that Flash MCP Hub is no longer available, clearing `*out_json`.
  *
  * # Safety
  * `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;

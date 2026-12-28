@@ -782,6 +782,20 @@ impl ActionsOut {
         }
     }
 
+    /// Appends every line of `table` in order, adapting macOS-only action labels on Linux.
+    pub fn extend_for_os(&mut self, table: &[ActionSpec]) {
+        #[cfg(target_os = "linux")]
+        for spec in table {
+            match spec {
+                ActionSpec::Fixed(action) => self.push(adapt_action_for_linux(action.clone())),
+                ActionSpec::PinToggle => self.pin_toggle(),
+                ActionSpec::HideIfSuggested => self.hide_if_suggested(),
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        self.extend(table);
+    }
+
     /// The finished list: a row in the pinned section can always move, whatever its plugin.
     #[must_use]
     pub fn finish(self) -> Vec<RowAction> {
@@ -813,6 +827,26 @@ impl ActionsOut {
         }
         self.actions
     }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn adapt_action_for_linux(mut action: RowAction) -> RowAction {
+    let map = |s: &str| match s {
+        "Show in Finder" => Some("Show in File Manager"),
+        "Quick Look" => Some("Preview"),
+        _ => None,
+    };
+    if let Cow::Borrowed(t) = action.title
+        && let Some(next) = map(t)
+    {
+        action.title = Cow::Borrowed(next);
+    }
+    if let Cow::Borrowed(f) = action.footer
+        && let Some(next) = map(f)
+    {
+        action.footer = Cow::Borrowed(next);
+    }
+    action
 }
 
 /// Core-level options applied when finishing a row's action list.

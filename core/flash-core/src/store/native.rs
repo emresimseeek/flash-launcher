@@ -27,13 +27,13 @@ pub enum NativeOs {
 }
 
 impl NativeOs {
-    /// Returns true when this entry applies to `os` (`"macos"` or `"windows"`).
+    /// Returns true when this entry applies to `os` (`"macos"`, `"windows"`, or `"linux"`).
     #[must_use]
     pub fn matches(self, os: &str) -> bool {
         match self {
             Self::Macos => os == "macos",
             Self::Windows => os == "windows",
-            Self::Both => os == "macos" || os == "windows",
+            Self::Both => os == "macos" || os == "windows" || os == "linux",
         }
     }
 }
@@ -318,9 +318,11 @@ pub static NATIVE_ENTRIES: &[NativeEntry] = &[
         setting_path: "browsers.enabled",
         settings_page: "integrations",
         description: BROWSERS_SCHEMA.settings[0].doc,
-        paragraphs: &[
-            "Search recent history and bookmarks across Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Firefox, Zen, and Safari without a browser extension.",
-        ],
+        paragraphs: &[if cfg!(target_os = "linux") {
+            "Search recent history and bookmarks across Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Firefox, and Zen without a browser extension."
+        } else {
+            "Search recent history and bookmarks across Chrome, Chromium, Edge, Brave, Vivaldi, Arc, Firefox, Zen, and Safari without a browser extension."
+        }],
         reads: &["Reads your browsers' history and bookmark files"],
         needs: if cfg!(target_os = "macos") {
             &["Safari needs Full Disk Access"]
@@ -427,13 +429,16 @@ pub static NATIVE_ENTRIES: &[NativeEntry] = &[
     },
 ];
 
-/// Returns the current target OS name in store wire spelling (`"macos"` or `"windows"`).
+/// Returns the current target OS name in store wire spelling (`"macos"`, `"windows"`, or
+/// `"linux"`).
 #[must_use]
 pub const fn current_os() -> &'static str {
     if cfg!(target_os = "macos") {
         "macos"
     } else if cfg!(target_os = "windows") {
         "windows"
+    } else if cfg!(target_os = "linux") {
+        "linux"
     } else {
         "other"
     }

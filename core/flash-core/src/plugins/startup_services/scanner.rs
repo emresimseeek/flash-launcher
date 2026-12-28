@@ -21,13 +21,22 @@ pub enum StartupRootKind {
     WinUserStartup,
     /// Windows `%ProgramData%\Microsoft\Windows\Start Menu\Programs\Startup` (system-wide, read-only)
     WinCommonStartup,
+    /// Linux `~/.config/autostart` XDG autostart desktop entries
+    LinuxUserAutostart,
+    /// Linux `/etc/xdg/autostart` system-wide autostart desktop entries (read-only)
+    LinuxSystemAutostart,
+    /// Linux `~/.config/systemd/user` user unit files
+    LinuxUserSystemd,
 }
 
 impl StartupRootKind {
     /// True when the root belongs to system-wide locations (`[System · Read-Only]`).
     #[must_use]
     pub const fn is_system(self) -> bool {
-        matches!(self, Self::MacSystemLaunchAgents | Self::WinCommonStartup)
+        matches!(
+            self,
+            Self::MacSystemLaunchAgents | Self::WinCommonStartup | Self::LinuxSystemAutostart
+        )
     }
 
     /// Short human-readable location label.
@@ -35,8 +44,12 @@ impl StartupRootKind {
     pub const fn tag(self) -> &'static str {
         match self {
             Self::MacUserLaunchAgents => "User LaunchAgent",
-            Self::MacSystemLaunchAgents | Self::WinCommonStartup => "System · Read-Only",
+            Self::MacSystemLaunchAgents | Self::WinCommonStartup | Self::LinuxSystemAutostart => {
+                "System · Read-Only"
+            }
             Self::WinUserStartup => "User Startup",
+            Self::LinuxUserAutostart => "XDG Autostart",
+            Self::LinuxUserSystemd => "systemd --user",
         }
     }
 }
@@ -96,10 +109,34 @@ pub struct StartupScanReport {
 #[must_use]
 pub fn default_startup_roots() -> Vec<StartupRoot> {
     #[cfg_attr(
-        not(any(target_os = "macos", target_os = "windows")),
-        expect(unused_mut, reason = "only macOS and Windows populate default roots")
+        not(any(target_os = "macos", target_os = "windows", target_os = "linux")),
+        expect(
+            unused_mut,
+            reason = "only macOS, Windows, and Linux populate default roots"
+        )
     )]
     let mut roots = Vec::new();
+    #[cfg(target_os = "linux")]
+    {
+        let config_home = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
+        if let Some(cfg) = config_home {
+            roots.push(StartupRoot {
+                path: cfg.join("autostart"),
+                kind: StartupRootKind::LinuxUserAutostart,
+            });
+            roots.push(StartupRoot {
+                path: cfg.join("systemd").join("user"),
+                kind: StartupRootKind::LinuxUserSystemd,
+            });
+        }
+        roots.push(StartupRoot {
+            path: PathBuf::from("/etc/xdg/autostart"),
+            kind: StartupRootKind::LinuxSystemAutostart,
+        });
+    }
     #[cfg(target_os = "macos")]
     {
         if let Some(home) = std::env::var_os("HOME") {
@@ -168,6 +205,16 @@ pub fn scan_startup_roots(roots: &[StartupRoot]) -> StartupScanReport {
                 }
                 StartupRootKind::WinUserStartup | StartupRootKind::WinCommonStartup => {
                     if let Some(entry) = scan_windows_startup_file(&path, root.kind) {
+                        entries.push(entry);
+                    }
+                }
+                StartupRootKind::LinuxUserAutostart | StartupRootKind::LinuxSystemAutostart => {
+                    if let Some(entry) = scan_linux_desktop_autostart(&path, root.kind) {
+                        entries.push(entry);
+                    }
+                }
+                StartupRootKind::LinuxUserSystemd => {
+                    if let Some(entry) = scan_linux_systemd_unit(&path, root.kind) {
                         entries.push(entry);
                     }
                 }
@@ -381,4 +428,95 @@ fn unescape_xml(raw: &str) -> String {
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
+}
+
+fn scan_linux_desktop_autostart(path: &Path, kind: StartupRootKind) -> Option<StartupEntry> {
+    let ext = path.extension()?.to_str()?;
+    if !ext.eq_ignore_ascii_case("desktop") {
+        return None;
+    }
+    let meta = fs::metadata(path).ok()?;
+    if meta.len() > MAX_PLIST_BYTES {
+        return None;
+    }
+    let content = fs::read_to_string(path).ok()?;
+    let mut in_entry = false;
+    let mut name: Option<String> = None;
+    let mut exec = String::new();
+    let mut hidden = false;
+    let mut gnome_enabled = true;
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_entry = line == "[Desktop Entry]";
+            continue;
+        }
+        if !in_entry {
+            continue;
+        }
+        if let Some(val) = line.strip_prefix("Name=") {
+            if name.is_none() && !val.trim().is_empty() {
+                name = Some(val.trim().to_owned());
+            }
+        } else if let Some(val) = line.strip_prefix("Exec=") {
+            val.trim().clone_into(&mut exec);
+        } else if let Some(val) = line.strip_prefix("Hidden=") {
+            hidden = val.trim().eq_ignore_ascii_case("true");
+        } else if let Some(val) = line.strip_prefix("X-GNOME-Autostart-enabled=") {
+            gnome_enabled = !val.trim().eq_ignore_ascii_case("false");
+        }
+    }
+    let fallback_label = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("unknown")
+        .to_owned();
+    let disabled = hidden || !gnome_enabled;
+    Some(StartupEntry {
+        label: name.unwrap_or(fallback_label),
+        path: path.to_path_buf(),
+        program: exec,
+        run_at_load: !disabled,
+        disabled,
+        kind,
+    })
+}
+
+fn scan_linux_systemd_unit(path: &Path, kind: StartupRootKind) -> Option<StartupEntry> {
+    let ext = path.extension()?.to_str()?;
+    if !matches!(ext, "service" | "timer" | "path" | "socket") {
+        return None;
+    }
+    let meta = fs::metadata(path).ok()?;
+    if meta.len() > MAX_PLIST_BYTES {
+        return None;
+    }
+    let content = fs::read_to_string(path).ok()?;
+    let mut desc: Option<String> = None;
+    let mut exec = String::new();
+    for raw in content.lines() {
+        let line = raw.trim();
+        if let Some(val) = line.strip_prefix("Description=") {
+            if desc.is_none() && !val.trim().is_empty() {
+                desc = Some(val.trim().to_owned());
+            }
+        } else if let Some(val) = line.strip_prefix("ExecStart=")
+            && exec.is_empty()
+        {
+            val.trim().clone_into(&mut exec);
+        }
+    }
+    let fallback_label = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("unknown")
+        .to_owned();
+    Some(StartupEntry {
+        label: desc.unwrap_or(fallback_label),
+        path: path.to_path_buf(),
+        program: exec,
+        run_at_load: false,
+        disabled: false,
+        kind,
+    })
 }

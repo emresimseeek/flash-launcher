@@ -8,10 +8,10 @@ use flash_http::{
 };
 use flash_types::account::Account;
 use flash_types::oauth::{
-    CLIENT_ID_MAC, CLIENT_ID_WINDOWS, DEVICE_CODE_GRANT, DeviceAuthorizationResponse,
-    FIELD_CLIENT_ID, FIELD_DEVICE_CODE, FIELD_GRANT_TYPE, FIELD_REFRESH_TOKEN, FIELD_TOKEN,
-    FIELD_TOKEN_TYPE_HINT, HINT_REFRESH_TOKEN, OAuthError, OAuthErrorCode, REFRESH_TOKEN_GRANT,
-    TOKEN_TYPE_BEARER, TokenResponse,
+    CLIENT_ID_LINUX, CLIENT_ID_MAC, CLIENT_ID_WINDOWS, DEVICE_CODE_GRANT,
+    DeviceAuthorizationResponse, FIELD_CLIENT_ID, FIELD_DEVICE_CODE, FIELD_GRANT_TYPE,
+    FIELD_REFRESH_TOKEN, FIELD_TOKEN, FIELD_TOKEN_TYPE_HINT, HINT_REFRESH_TOKEN, OAuthError,
+    OAuthErrorCode, REFRESH_TOKEN_GRANT, TOKEN_TYPE_BEARER, TokenResponse,
 };
 use flash_types::{ErrorBody, ErrorCode};
 use tracing::{info, warn};
@@ -34,6 +34,8 @@ pub const fn platform_client_id() -> Option<&'static str> {
         Some(CLIENT_ID_MAC)
     } else if cfg!(target_os = "windows") {
         Some(CLIENT_ID_WINDOWS)
+    } else if cfg!(target_os = "linux") {
+        Some(CLIENT_ID_LINUX)
     } else {
         None
     }

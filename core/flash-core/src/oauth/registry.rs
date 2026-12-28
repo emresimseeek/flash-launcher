@@ -133,6 +133,12 @@ const GOOGLE_CALENDAR_IDS: RegistrationIds = RegistrationIds {
     production: option_env!("FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_ID"),
 };
 
+/// Returns `true` when a Google Calendar OAuth client id was compiled into this build.
+#[must_use]
+pub const fn google_calendar_oauth_available() -> bool {
+    GOOGLE_CALENDAR_IDS.development.is_some() || GOOGLE_CALENDAR_IDS.production.is_some()
+}
+
 const MICROSOFT_IDS: RegistrationIds = RegistrationIds {
     development: option_env!("FLASH_OAUTH_MICROSOFT_CLIENT_ID"),
     production: option_env!("FLASH_OAUTH_MICROSOFT_CLIENT_ID"),

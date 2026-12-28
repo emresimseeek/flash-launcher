@@ -225,14 +225,28 @@ fn the_mirror_sees_a_copy_before_the_disk_and_a_copy_never_waits() {
     assert_eq!(clip.text, "queued");
 }
 
+#[cfg(target_os = "linux")]
+const DEFAULT_IGNORED: &[&str] = &[
+    "org.keepassxc.KeePassXC",
+    "Bitwarden",
+    "com.bitwarden.desktop",
+    "1Password",
+];
+#[cfg(not(target_os = "linux"))]
+const DEFAULT_IGNORED: &[&str] = &["com.apple.Passwords", "com.apple.keychainaccess"];
+
+fn default_ignored_setting() -> String {
+    format!("[\"{}\"]", DEFAULT_IGNORED.join("\", \""))
+}
+
 #[test]
-fn default_ignored_apps_are_passwords_and_keychain() {
+fn default_ignored_apps_are_password_stores() {
     let f = fixture("settings-default");
     assert_eq!(
         f.core.setting_get("clipboard.ignored_apps").unwrap(),
-        "[\"com.apple.Passwords\", \"com.apple.keychainaccess\"]"
+        default_ignored_setting()
     );
-    for source_app in ["com.apple.Passwords", "com.apple.keychainaccess"] {
+    for source_app in DEFAULT_IGNORED.iter().copied() {
         f.core
             .clipboard_changed(&ClipItem {
                 source_app,
@@ -264,7 +278,7 @@ fn ignored_apps_are_checked_and_apply_live() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("[clipboard]"));
     let edited = text.replace(
-        "# ignored_apps = [\"com.apple.Passwords\", \"com.apple.keychainaccess\"]",
+        &format!("# ignored_apps = {}", default_ignored_setting()),
         "ignored_apps = [\"com.hand.edit\"]",
     );
     assert_ne!(edited, text);

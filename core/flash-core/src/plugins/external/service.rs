@@ -329,6 +329,7 @@ impl ExternalPlugins {
             .map_or_else(PluginsConfig::default, PluginsConfig::from_table);
         let any = !config.local.is_empty()
             || !config.box_plugins.is_empty()
+            || !config.store.is_empty()
             || !config.scripts.is_empty();
         self.store_config(config);
         if any {

@@ -23,7 +23,7 @@ use crate::plugins::files::buffer_plugin::{
 };
 use crate::plugins::files::buffer_state::FileBufferState;
 use crate::plugins::files::{
-    FILE_ACTIONS, FILE_EXTENDED_ACTIONS, FILE_SHOW_INFO, file_actions_with_options,
+    FILE_ACTIONS, FILE_EXTENDED_ACTIONS, FILE_SHOW_INFO, file_actions_for_os,
 };
 use crate::row_actions::{
     ActionsOut, ENTER, RowAction, RowActionKind, RowPlace, Shortcut, shortcuts_of_actions,
@@ -485,7 +485,7 @@ impl Plugin for FileSelectionPlugin {
                 } else {
                     FILE_ACTIONS
                 };
-                file_actions_with_options(
+                file_actions_for_os(
                     table,
                     item.is_dir,
                     item.is_package,

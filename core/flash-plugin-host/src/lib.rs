@@ -44,8 +44,9 @@ pub use api::{
     RichQuery, ScriptNotStarted, ScriptOutcome, Spawn, SpawnSpec, Spawned, UtcNow,
 };
 pub use box_code::{
-    CodeDigest, CompiledKey, box_cache_dir, box_confinement, box_run_spec, build_preamble,
-    compile_confinement, read_verified_cwasm, write_compiled_cache,
+    BoxSandboxLevel, CodeDigest, CompiledKey, SANDBOX_REPORT_PREFIX, box_cache_dir,
+    box_confinement, box_run_spec, build_preamble, compile_confinement, parse_sandbox_level,
+    parse_sandbox_level_from_stderr, read_verified_cwasm, write_compiled_cache,
 };
 pub use capability::{CapabilityServer, NoopCapabilityServer};
 pub use clock::{SystemClock, civil_from_days, utc_now_from_system_time};

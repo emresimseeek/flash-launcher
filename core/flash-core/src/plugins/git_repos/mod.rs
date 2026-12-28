@@ -32,10 +32,12 @@ use crate::sync::lock;
 const MAX_HEAD_BYTES: usize = 512;
 const MAX_REPOS: usize = 512;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
 const REVEAL_TITLE: &str = "Reveal in Finder";
 #[cfg(target_os = "windows")]
 const REVEAL_TITLE: &str = "Reveal in File Explorer";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const REVEAL_TITLE: &str = "Show in File Manager";
 
 const COPY_PATH: RowAction = RowAction::other(RowActionKind::CopyPath, None, "Copy Path");
 const GIT_ACTIONS: [RowAction; 5] = [

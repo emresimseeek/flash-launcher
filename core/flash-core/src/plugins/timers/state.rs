@@ -5,6 +5,9 @@
 
 use std::sync::{Arc, Mutex};
 
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+
 use flash_store::{TimerRow, WriteOp};
 
 use crate::clock::{CoreClock, MS_PER_DAY};
@@ -342,6 +345,8 @@ struct Inner {
     keep_awake: Option<KeepAwake>,
     next_id: i64,
     settings: TimerSettings,
+    /// Zone of the "Ends at" times; `None` means UTC.
+    zone: Option<TimeZone>,
 }
 
 /// Summary of root-row state read on the keystroke path without mutating SQLite.
@@ -426,6 +431,11 @@ impl TimerState {
     /// Updates `[timers]` settings; applies to future starts.
     pub fn set_settings(&self, settings: TimerSettings) {
         crate::sync::lock(&self.inner).settings = settings;
+    }
+
+    /// Sets the zone in which "Ends at" times are shown; `None` means UTC.
+    pub(crate) fn set_time_zone(&self, zone: Option<TimeZone>) {
+        crate::sync::lock(&self.inner).zone = zone;
     }
 
     /// Read-only summary for root rows (never writes to SQLite on the keystroke path).
@@ -732,19 +742,20 @@ impl TimerState {
 }
 
 fn build_items(inner: &Inner, now_ms: i64) -> Vec<TimerListItem> {
+    let zone = inner.zone.as_ref();
     let mut items = Vec::with_capacity(inner.timers.len() + 2);
     for t in &inner.timers {
         if !t.is_expired(now_ms) {
-            items.push(build_countdown_item(t, now_ms));
+            items.push(build_countdown_item(t, now_ms, zone));
         }
     }
     if let Some(pomo) = &inner.pomodoro {
-        items.push(build_pomodoro_item(pomo, now_ms));
+        items.push(build_pomodoro_item(pomo, now_ms, zone));
     }
     if let Some(ka) = inner.keep_awake
         && !ka.is_expired(now_ms)
     {
-        items.push(build_keep_awake_item(ka, now_ms));
+        items.push(build_keep_awake_item(ka, now_ms, zone));
     }
 
     // End order: soonest running/timed end first; untimed keep awake (ends_at_ms == 0) last.
@@ -764,7 +775,7 @@ fn build_items(inner: &Inner, now_ms: i64) -> Vec<TimerListItem> {
     items
 }
 
-fn build_countdown_item(t: &StoredTimer, now_ms: i64) -> TimerListItem {
+fn build_countdown_item(t: &StoredTimer, now_ms: i64, zone: Option<&TimeZone>) -> TimerListItem {
     let paused = t.paused_at > 0;
     let rem = t.remaining_ms(now_ms).max(0);
     let ends_at_ms = t.ends_at_ms(now_ms);
@@ -793,7 +804,7 @@ fn build_countdown_item(t: &StoredTimer, now_ms: i64) -> TimerListItem {
         round: 0,
         flags: 0,
         title,
-        subtitle: format_subtitle(paused, Some(ends_at_ms), rem),
+        subtitle: format_subtitle(paused, Some(ends_at_ms), rem, zone),
         short_text: format_short_text(paused, Some(rem)),
         icon_key: "timers.timer".to_owned(),
         alert_title: "Timer done".to_owned(),
@@ -808,7 +819,11 @@ fn build_countdown_item(t: &StoredTimer, now_ms: i64) -> TimerListItem {
     }
 }
 
-fn build_pomodoro_item(pomo: &StoredPomodoro, now_ms: i64) -> TimerListItem {
+fn build_pomodoro_item(
+    pomo: &StoredPomodoro,
+    now_ms: i64,
+    zone: Option<&TimeZone>,
+) -> TimerListItem {
     let paused = pomo.paused_at > 0;
     let phase = pomo.phase_at(now_ms);
     let (title, icon_key, skip_verb) = match phase.phase {
@@ -835,7 +850,7 @@ fn build_pomodoro_item(pomo: &StoredPomodoro, now_ms: i64) -> TimerListItem {
         round: phase.round,
         flags: 0,
         title,
-        subtitle: format_subtitle(paused, Some(phase.ends_at_ms), phase.remaining_ms),
+        subtitle: format_subtitle(paused, Some(phase.ends_at_ms), phase.remaining_ms, zone),
         short_text: format_short_text(paused, Some(phase.remaining_ms)),
         icon_key: icon_key.to_owned(),
         alert_title,
@@ -850,7 +865,7 @@ fn build_pomodoro_item(pomo: &StoredPomodoro, now_ms: i64) -> TimerListItem {
     }
 }
 
-fn build_keep_awake_item(ka: KeepAwake, now_ms: i64) -> TimerListItem {
+fn build_keep_awake_item(ka: KeepAwake, now_ms: i64, zone: Option<&TimeZone>) -> TimerListItem {
     let rem = ka.ends_at_ms.map(|end| end.saturating_sub(now_ms).max(0));
     TimerListItem {
         id: KEEP_AWAKE_ID,
@@ -866,7 +881,7 @@ fn build_keep_awake_item(ka: KeepAwake, now_ms: i64) -> TimerListItem {
             0
         },
         title: "Keeping awake".to_owned(),
-        subtitle: format_subtitle(false, ka.ends_at_ms, rem.unwrap_or(0)),
+        subtitle: format_subtitle(false, ka.ends_at_ms, rem.unwrap_or(0), zone),
         short_text: format_short_text(false, rem),
         icon_key: "timers.keep_awake".to_owned(),
         alert_title: String::new(),
@@ -878,15 +893,25 @@ fn build_keep_awake_item(ka: KeepAwake, now_ms: i64) -> TimerListItem {
 }
 
 /// Shared subtitle formatter used by both the Timers scope rows and `flash_timer_list`.
+///
+/// The end is shown as wall clock time in `zone`, or in UTC when the zone is not known.
 #[must_use]
-pub fn format_subtitle(paused: bool, ends_at_ms: Option<i64>, remaining_ms: i64) -> String {
+pub fn format_subtitle(
+    paused: bool,
+    ends_at_ms: Option<i64>,
+    remaining_ms: i64,
+    zone: Option<&TimeZone>,
+) -> String {
     if paused {
         let mins = ((remaining_ms + 59_999) / 60_000).max(1);
         return format!("Paused, {mins} min left");
     }
     match ends_at_ms {
         Some(end) if end > 0 => {
-            let day_ms = end.rem_euclid(MS_PER_DAY);
+            let offset_ms = zone
+                .zip(Timestamp::from_millisecond(end).ok())
+                .map_or(0, |(tz, ts)| i64::from(tz.to_offset(ts).seconds()) * 1_000);
+            let day_ms = (end + offset_ms).rem_euclid(MS_PER_DAY);
             let total_minutes = day_ms / 60_000;
             let hour = total_minutes / 60;
             let minute = total_minutes % 60;

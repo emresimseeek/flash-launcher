@@ -42,12 +42,13 @@ const CHECKS: &str = "checks.json";
 /// Where the generated files go, relative to the repository root. The last one is the Mac app's
 /// copy of the Swift file: `SwiftPM` compiles only sources inside the package, and the token types are
 /// internal to the module that holds them, so the app carries an exact copy that the check keeps equal.
-pub const OUTPUTS: [&str; 5] = [
+pub const OUTPUTS: [&str; 6] = [
     "design/generated/FlashTokens.swift",
     "design/generated/FlashTokens.xaml",
     "design/generated/FlashTokens.cs",
     "design/TOKENS.md",
     MAC_APP_COPY,
+    "design/generated/flash_tokens.rs",
 ];
 
 /// The Mac app's copy of `design/generated/FlashTokens.swift`, byte for byte.

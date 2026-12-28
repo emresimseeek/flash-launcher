@@ -50,7 +50,7 @@ pub(crate) const WINDOWS_ACTIONS: [RowAction; 4] = [
 ];
 
 #[cfg_attr(
-    all(target_os = "windows", not(test)),
+    all(not(target_os = "macos"), not(test)),
     expect(
         dead_code,
         reason = "the macOS table is only read on macOS and by the table tests"
@@ -175,20 +175,97 @@ pub(crate) const ACTIONS: &[RowAction] = &MAC_ACTIONS;
 #[cfg(target_os = "windows")]
 pub(crate) const ACTIONS: &[RowAction] = &WINDOWS_ACTIONS;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+// Share is omitted on Linux: there is no standard cross-compositor desktop share sheet.
+pub(crate) const LINUX_EXTENDED_ACTIONS: [RowAction; 9] = [
+    OPEN,
+    RowAction::activate(
+        Pick::Alternate,
+        PRIMARY_ENTER,
+        "Show in File Manager",
+        "Show in File Manager",
+    ),
+    RowAction::other(
+        RowActionKind::OpenWith,
+        Some(Shortcut::primary(
+            ShortcutKey::Letter(b'O'),
+            SHORTCUT_MOD_ALT,
+        )),
+        "Open With\u{2026}",
+    )
+    .with_flag(ROW_ACTION_FLAG_TERTIARY),
+    QUICK_LOOK,
+    COPY_PATH,
+    OPEN_IN_TERMINAL,
+    DUPLICATE,
+    RowAction::other(RowActionKind::MoveToTrash, None, "Move to Trash"),
+    EXCLUDE_FROM_INDEX,
+];
+
+#[cfg(target_os = "macos")]
 pub(crate) const EXTENDED_ACTIONS: &[RowAction] = &MAC_EXTENDED_ACTIONS;
+#[cfg(target_os = "linux")]
+pub(crate) const EXTENDED_ACTIONS: &[RowAction] = &LINUX_EXTENDED_ACTIONS;
 #[cfg(target_os = "windows")]
 pub(crate) const EXTENDED_ACTIONS: &[RowAction] = &WINDOWS_EXTENDED_ACTIONS;
+
+#[derive(Clone, Copy)]
+enum LabelMode {
+    #[cfg(test)]
+    Raw,
+    ForOs,
+}
 
 /// The list of a file or folder row: `table` with Enter's footer words for what the row is,
 /// Open in Terminal included only for folders that are not packages, optional Show Info right
 /// after Quick Look, and optional Exclude from Index.
+#[cfg(test)]
 pub(crate) fn file_actions_with_options(
     table: &[RowAction],
     is_dir: bool,
     is_package: bool,
     show_info: Option<&RowAction>,
     include_exclude: bool,
+    out: &mut ActionsOut,
+) {
+    file_actions_with_options_inner(
+        table,
+        is_dir,
+        is_package,
+        show_info,
+        include_exclude,
+        LabelMode::Raw,
+        out,
+    );
+}
+
+/// Same as [`file_actions_with_options`], adapting macOS-only action labels on Linux.
+pub(crate) fn file_actions_for_os(
+    table: &[RowAction],
+    is_dir: bool,
+    is_package: bool,
+    show_info: Option<&RowAction>,
+    include_exclude: bool,
+    out: &mut ActionsOut,
+) {
+    file_actions_with_options_inner(
+        table,
+        is_dir,
+        is_package,
+        show_info,
+        include_exclude,
+        LabelMode::ForOs,
+        out,
+    );
+}
+
+fn file_actions_with_options_inner(
+    table: &[RowAction],
+    is_dir: bool,
+    is_package: bool,
+    show_info: Option<&RowAction>,
+    include_exclude: bool,
+    mode: LabelMode,
     out: &mut ActionsOut,
 ) {
     for action in table {
@@ -198,15 +275,25 @@ pub(crate) fn file_actions_with_options(
         if action.kind == RowActionKind::OpenInTerminal && (!is_dir || is_package) {
             continue;
         }
-        if action.kind == RowActionKind::Activate && action.pick == Pick::Primary && is_dir {
-            out.push(RowAction {
-                title: Cow::Borrowed(OPEN_FOLDER),
-                footer: Cow::Borrowed(OPEN_FOLDER),
-                ..action.clone()
-            });
+        let next =
+            if action.kind == RowActionKind::Activate && action.pick == Pick::Primary && is_dir {
+                RowAction {
+                    title: Cow::Borrowed(OPEN_FOLDER),
+                    footer: Cow::Borrowed(OPEN_FOLDER),
+                    ..action.clone()
+                }
+            } else {
+                action.clone()
+            };
+        #[cfg(target_os = "linux")]
+        let next = if matches!(mode, LabelMode::ForOs) {
+            crate::row_actions::adapt_action_for_linux(next)
         } else {
-            out.push(action.clone());
-        }
+            next
+        };
+        #[cfg(not(target_os = "linux"))]
+        let _ = mode;
+        out.push(next);
         if action.kind == RowActionKind::QuickLook
             && let Some(info) = show_info
         {

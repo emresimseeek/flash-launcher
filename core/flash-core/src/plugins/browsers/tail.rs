@@ -277,7 +277,9 @@ impl Plugin for BrowsersTailPlugin {
                 Scope::Bookmarks => self.flags.bookmarks_loading.load(Ordering::Acquire),
                 _ => false,
             };
-        let safari_blocked = enabled && self.flags.safari_blocked.load(Ordering::Acquire);
+        let safari_blocked = enabled
+            && cfg!(target_os = "macos")
+            && self.flags.safari_blocked.load(Ordering::Acquire);
         Arc::new(BrowsersTailView {
             scope,
             loading,

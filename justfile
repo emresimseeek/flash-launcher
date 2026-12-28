@@ -45,6 +45,7 @@ xcframework_ffi_args := "--locked --release -p flash-ffi --target aarch64-apple-
 mac_helpers_args := "--locked --release --target aarch64-apple-darwin -p flash-cli -p flash-box"
 ffi_release_args := "--locked --release -p flash-ffi --target " + host_target
 win_helpers_args := "--locked --release --target " + host_target + " -p flash-cli -p flash-box -p flash-shell"
+linux_helpers_args := "--locked --release -p flash-cli -p flash-box"
 
 # Tests named `heavy_*` wait for `just check`; `cargo xtask affected` picks the crates.
 # The edit loop: format, then lint the changed crates and test them and their dependents; then the
@@ -63,6 +64,7 @@ fast:
     scope="$(cargo xtask affected)"
     mac="$(cargo xtask affected --mac)"
     win="$(cargo xtask affected --windows)"
+    linux="$(cargo xtask affected --linux)"
     sdk="$(cargo xtask affected --sdk)"
     case "$scope" in
         none)
@@ -155,7 +157,16 @@ fast:
             "{{dotnet}}" build-server shutdown >/dev/null
         fi
     fi
-    echo "just fast: passed (rust: $scope; sdk: $sdk; mac: $mac; windows: $win) in $((SECONDS - started)) s"
+    echo "just fast: linux scope $linux"
+    if [ "$linux" != none ] || { [ "{{os()}}" = linux ] && [ "$scope" != none ]; }; then
+        if [ "{{os()}}" != linux ]; then
+            echo "just fast: linux scope $linux: skipped on {{os()}}"
+        else
+            "{{just_executable()}}" --justfile "{{justfile()}}" linux-lint
+            "{{just_executable()}}" --justfile "{{justfile()}}" linux-test
+        fi
+    fi
+    echo "just fast: passed (rust: $scope; sdk: $sdk; mac: $mac; windows: $win; linux: $linux) in $((SECONDS - started)) s"
 
 
 # The state is taken before and after the gates: a tree edited while they ran is not the tree
@@ -385,6 +396,18 @@ _gate:
                 row "platform-gates" 0s "skipped, profile=windows-only on $os"
             fi
             ;;
+        linux-only)
+            side_by_side docrefs guards
+            if [ "$os" = linux ]; then
+                gate linux-lint
+                gate linux-test
+                gate linux-app
+                row "mac-gates" 0s "skipped on linux (requires macOS / xcodebuild)"
+                row "windows-ui-gates" 0s "skipped on linux (requires Windows / WinUI 3 .NET UI)"
+            else
+                row "platform-gates" 0s "skipped, profile=linux-only on $os"
+            fi
+            ;;
         full)
             light=(fmt-check docrefs tokens-check places-check ui-values guards header-check bindings-check abi-freeze-check deny windows-check wasm-check protocol-check sdk-check dotnet-format-check)
             if [ "$os" = macos ]; then
@@ -405,6 +428,10 @@ _gate:
                     gate win-format-check
                     gate win-test
                     ;;
+                linux)
+                    gate linux-lint
+                    gate linux-test
+                    ;;
             esac
             gate dotnet-test
             case "$os" in
@@ -417,6 +444,12 @@ _gate:
                 windows)
                     gate win-app
                     real_app win-ui-test
+                    ;;
+                linux)
+                    gate linux-app
+                    echo "platform gate (linux): skipped macOS xcodebuild and Windows .NET UI gates"
+                    row "mac-gates" 0s "skipped on linux (requires macOS / xcodebuild)"
+                    row "windows-ui-gates" 0s "skipped on linux (requires Windows / WinUI 3 .NET UI)"
                     ;;
                 *) echo "platform gate ($os): no app is built here; shared gates only" ;;
             esac
@@ -1898,3 +1931,30 @@ plugins-live: node-check
         await pal.close();
       }
     '
+
+# Formats and lints the Linux GTK4 shell workspace.
+[working-directory: 'apps/linux']
+linux-lint:
+    cargo fmt --all -- --check
+    cargo clippy --locked --all-targets -- -D warnings
+
+# Runs the headless unit tests for the Linux GTK4 shell.
+[working-directory: 'apps/linux']
+linux-test:
+    cargo test --locked
+
+# Builds the Linux launcher binary and its core helper binaries (`flash-box`, `flash`) in release mode.
+linux-app:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    (cd core && cargo build {{linux_helpers_args}})
+    (cd apps/linux && cargo build --locked --release)
+
+# Builds the Arch Linux package into the cargo target folder using packaging/arch/PKGBUILD.
+linux-package:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="{{cargo_target}}/arch"
+    mkdir -p "$out"
+    cd packaging/arch
+    FLASH_SRC_DIR="{{justfile_directory()}}" PKGDEST="$out" BUILDDIR="$out/build" makepkg -f

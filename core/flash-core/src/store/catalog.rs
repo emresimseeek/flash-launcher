@@ -186,7 +186,7 @@ impl StoreCatalog {
             if raw.id.is_empty() || raw.name.is_empty() || !raw.id.contains('/') {
                 continue;
             }
-            if !raw.platforms.contains(&target_platform) {
+            if !plugin_matches_platform(&raw, target_platform) {
                 continue;
             }
             let author = raw.id.split_once('/').map_or("", |(a, _)| a).to_owned();
@@ -551,8 +551,19 @@ fn platform_for_os(os: &str) -> Platform {
     match os {
         "macos" => Platform::Macos,
         "windows" => Platform::Windows,
+        "linux" => Platform::Linux,
         _ => Platform::Unknown,
     }
+}
+
+/// A manifest without `platforms` runs everywhere: store packages are WebAssembly. The index has no
+/// word for that and lists macOS and Windows together, so Linux reads both as "no limit".
+fn plugin_matches_platform(raw: &IndexPlugin, target: Platform) -> bool {
+    raw.platforms.contains(&target)
+        || (target == Platform::Linux
+            && (raw.platforms.is_empty()
+                || (raw.platforms.contains(&Platform::Macos)
+                    && raw.platforms.contains(&Platform::Windows))))
 }
 
 fn truncate_utf8(text: &str, max_bytes: usize) -> &str {

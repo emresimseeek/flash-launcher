@@ -771,6 +771,8 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].ends_at_ms, START_MS + 600_000);
         assert_eq!(list[0].subtitle, "Ends at 10:10");
+        state.set_time_zone(Some(jiff::tz::TimeZone::get("Europe/Istanbul").unwrap()));
+        assert_eq!(state.list()[0].subtitle, "Ends at 13:10");
 
         clock.set_fake(START_MS + 120_000);
         state.edit(id, TIMER_EDIT_PAUSE).unwrap();

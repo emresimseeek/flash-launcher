@@ -19,6 +19,9 @@ pub(crate) fn system_permission_summary(
         SystemPermission::Clipboard => "Read your clipboard history and copied images",
         SystemPermission::FrontApp => "See the frontmost application",
         SystemPermission::FrontTab => "See the active browser tab",
+        SystemPermission::FileSelection if cfg!(target_os = "linux") => {
+            "Read files selected in the file manager"
+        }
         SystemPermission::FileSelection => "Read files selected in Finder / File Explorer",
         SystemPermission::Browsers => "Read open browser tabs and bookmarks",
         SystemPermission::Windows => "List open desktop windows",

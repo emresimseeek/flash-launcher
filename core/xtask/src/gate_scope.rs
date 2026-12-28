@@ -21,6 +21,8 @@ pub enum GateProfile {
     MacOnly,
     /// Only `apps/windows/` changed.
     WindowsOnly,
+    /// Only `apps/linux/` changed.
+    LinuxOnly,
 }
 
 impl GateProfile {
@@ -32,6 +34,7 @@ impl GateProfile {
             Self::PluginsSdkOnly => "plugins-sdk",
             Self::MacOnly => "mac-only",
             Self::WindowsOnly => "windows-only",
+            Self::LinuxOnly => "linux-only",
         }
     }
 }
@@ -100,6 +103,8 @@ fn classify_narrow(path: &str) -> Option<GateProfile> {
         Some(GateProfile::MacOnly)
     } else if path.starts_with("apps/windows/") {
         Some(GateProfile::WindowsOnly)
+    } else if path.starts_with("apps/linux/") {
+        Some(GateProfile::LinuxOnly)
     } else {
         None
     }
@@ -318,6 +323,14 @@ mod tests {
         let d = decide(&pr_inputs(&changed));
         assert_eq!(d.profile, GateProfile::WindowsOnly);
         assert!(d.render().starts_with("windows-only "));
+    }
+
+    #[test]
+    fn linux_only_selects_linux_profile() {
+        let changed = strings(&["apps/linux/src/main.rs", "apps/linux/Cargo.toml"]);
+        let d = decide(&pr_inputs(&changed));
+        assert_eq!(d.profile, GateProfile::LinuxOnly);
+        assert!(d.render().starts_with("linux-only "));
     }
 
     #[test]

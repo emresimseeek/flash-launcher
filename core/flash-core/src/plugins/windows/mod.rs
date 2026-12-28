@@ -105,7 +105,11 @@ pub const WINDOWS_SCHEMA: Schema = Schema {
             key: "respect_stage_manager",
             kind: SettingKind::Bool,
             default: "true",
-            doc: "Keep placed windows clear of the macOS Stage Manager strip when visible.",
+            doc: if cfg!(target_os = "linux") {
+                "Ignored on this computer (kept for config compatibility)."
+            } else {
+                "Keep placed windows clear of the macOS Stage Manager strip when visible."
+            },
             check: None,
             sync: SyncRule::PLAIN,
         },

@@ -15,6 +15,51 @@ const CWASM_TMP: &str = "compiled.cwasm.tmp";
 const KEY_FILE: &str = "compiled.key";
 const KEY_TMP: &str = "compiled.key.tmp";
 
+/// Structured stderr prefix emitted by `flash-box` on Linux after applying self-confinement.
+pub const SANDBOX_REPORT_PREFIX: &str = "flash-box-sandbox:";
+
+/// OS-level containment level reported by `flash-box` on stderr before reading untrusted input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BoxSandboxLevel {
+    /// All requested Linux self-sandbox controls (including full Landlock ABI) are enforced.
+    Full,
+    /// Landlock is enforced, though the running kernel lacks some newer ABI features.
+    PartialAbi,
+    /// Landlock is unsupported or disabled in the kernel; seccomp, `no_new_privs`, `dumpable=0`,
+    /// and rlimits remain enforced.
+    DegradedNoLandlock,
+    /// No self-sandbox line was reported (older helper, or macOS/Windows where confinement lives
+    /// outside the helper process).
+    #[default]
+    NotReported,
+}
+
+/// Parses one stderr line for the `flash-box-sandbox:` containment report.
+#[must_use]
+pub fn parse_sandbox_level(line: &str) -> Option<BoxSandboxLevel> {
+    let rest = line
+        .trim_end_matches(['\r', '\n'])
+        .strip_prefix(SANDBOX_REPORT_PREFIX)?;
+    let level = rest
+        .split_whitespace()
+        .find_map(|tok| tok.strip_prefix("level="))?;
+    match level {
+        "full" => Some(BoxSandboxLevel::Full),
+        "partial_abi" => Some(BoxSandboxLevel::PartialAbi),
+        "degraded_no_landlock" => Some(BoxSandboxLevel::DegradedNoLandlock),
+        _ => None,
+    }
+}
+
+/// Scans captured stderr text for the first reported [`BoxSandboxLevel`].
+#[must_use]
+pub fn parse_sandbox_level_from_stderr(stderr: &str) -> BoxSandboxLevel {
+    stderr
+        .lines()
+        .find_map(parse_sandbox_level)
+        .unwrap_or(BoxSandboxLevel::NotReported)
+}
+
 const MIB: usize = 1024 * 1024;
 
 // What the helper commits besides its guest memory and the code: Wasmtime's engine and instance
@@ -271,5 +316,42 @@ mod tests {
             }
         );
         assert_eq!(box_confinement(1).process_memory_bytes, 193 * 1024 * 1024);
+    }
+
+    #[test]
+    fn parse_sandbox_level_distinguishes_full_partial_and_missing_landlock() {
+        assert_eq!(
+            parse_sandbox_level(
+                "flash-box-sandbox: level=full landlock=fully_enforced seccomp=applied no_new_privs=1 dumpable=0 core=0 nofile=32"
+            ),
+            Some(BoxSandboxLevel::Full)
+        );
+        assert_eq!(
+            parse_sandbox_level(
+                "flash-box-sandbox: level=partial_abi landlock=partially_enforced seccomp=applied"
+            ),
+            Some(BoxSandboxLevel::PartialAbi)
+        );
+        assert_eq!(
+            parse_sandbox_level(
+                "flash-box-sandbox: level=degraded_no_landlock landlock=not_enforced seccomp=applied"
+            ),
+            Some(BoxSandboxLevel::DegradedNoLandlock)
+        );
+        assert_eq!(
+            parse_sandbox_level("flash-box-sandbox: level=unknown"),
+            None
+        );
+        assert_eq!(parse_sandbox_level("ordinary stderr line"), None);
+        assert_eq!(
+            parse_sandbox_level_from_stderr(
+                "noise\nflash-box-sandbox: level=degraded_no_landlock\n"
+            ),
+            BoxSandboxLevel::DegradedNoLandlock
+        );
+        assert_eq!(
+            parse_sandbox_level_from_stderr("no report here"),
+            BoxSandboxLevel::NotReported
+        );
     }
 }

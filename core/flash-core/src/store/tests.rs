@@ -777,7 +777,7 @@ fn write_signed_icon_fixture(fixture_dir: &std::path::Path, png_bytes: &[u8]) ->
         name: "Icon Demo".to_owned(),
         description: "Community plugin with signed icon".to_owned(),
         keyword: Some("icondemo".to_owned()),
-        platforms: vec![Platform::Macos, Platform::Windows],
+        platforms: vec![Platform::Macos, Platform::Windows, Platform::Linux],
         verified: true,
         unmaintained: false,
         versions: vec![v1],
@@ -899,4 +899,80 @@ fn store_icon_hydrated_from_installed_plugin_folder_when_index_omits_icon() {
         crate::store::install::installed_plugin_icon_path(&data_dir, "flash/bad"),
         None
     );
+}
+
+#[test]
+fn linux_catalog_offers_linux_and_unrestricted_wasm_only() {
+    let now = 1_764_460_800_i64;
+    let make_plugin = |id: &str, name: &str, platforms: Vec<Platform>| {
+        IndexPlugin::new(IndexPluginParts {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            description: "Store plugin".to_owned(),
+            keyword: None,
+            platforms,
+            verified: true,
+            unmaintained: false,
+            versions: vec![IndexVersion::new(IndexVersionParts {
+                version: "1.0.0".to_owned(),
+                build: 1,
+                api: "1.0".to_owned(),
+                package: BlobRef::new("a".repeat(64), 100),
+                source: BlobRef::new("b".repeat(64), 100),
+                listing: BlobRef::new("c".repeat(64), 50),
+                network: Vec::new(),
+                permissions: None,
+                rollout_percent: 100,
+                listed_at: now - 60,
+            })],
+        })
+    };
+    let body = IndexBody::new(
+        1,
+        now + 86_400,
+        vec![
+            make_plugin("acme/linux-only", "Linux Only", vec![Platform::Linux]),
+            make_plugin("acme/wasm-any", "Wasm Any", Vec::new()),
+            make_plugin("acme/mac-only", "Mac Only", vec![Platform::Macos]),
+            make_plugin(
+                "acme/mac-win",
+                "Mac Win",
+                vec![Platform::Macos, Platform::Windows],
+            ),
+        ],
+        Vec::new(),
+    );
+    let bytes = serde_json::to_vec(&body).unwrap();
+    let linux_ids: Vec<String> = StoreCatalog::build_from_bytes(
+        &bytes,
+        "linux",
+        0,
+        true,
+        &BTreeSet::new(),
+        &BTreeSet::new(),
+    )
+    .unwrap()
+    .plugins
+    .into_iter()
+    .map(|p| p.id)
+    .collect();
+    assert_eq!(
+        linux_ids,
+        vec!["acme/linux-only", "acme/mac-win", "acme/wasm-any"]
+    );
+
+    let mac_ids: Vec<String> = StoreCatalog::build_from_bytes(
+        &bytes,
+        "macos",
+        0,
+        true,
+        &BTreeSet::new(),
+        &BTreeSet::new(),
+    )
+    .unwrap()
+    .plugins
+    .into_iter()
+    .map(|p| p.id)
+    .collect();
+    assert_eq!(mac_ids, vec!["acme/mac-only", "acme/mac-win"]);
 }

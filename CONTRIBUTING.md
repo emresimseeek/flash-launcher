@@ -7,6 +7,8 @@ Thanks for your interest in contributing to Flash.
 - `core/` - shared Rust workspace (search, index, storage, plugins, C ABI bridge, CLI)
 - `apps/mac/` - native macOS app (Swift / AppKit)
 - `apps/windows/` - native Windows app (C# / WinUI 3 / NativeAOT)
+- `apps/linux/` - native Linux app (Rust / GTK4 / gtk4-layer-shell, targeting Hyprland on Arch Linux)
+- `packaging/arch/` - Arch Linux `PKGBUILD`, `.SRCINFO`, `.desktop` entry, and systemd user unit
 - `plugins/` - first-party plugins
 - `sdk/` - TypeScript SDK for Flash plugins
 - `design/` - design tokens and generated platform constants
@@ -18,8 +20,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how these layers fit together and
 
 - Rust toolchain matching `rust-toolchain.toml`, plus `just`, `cargo-nextest`, and `cargo-deny`
 - Node.js 24.12 or newer (for plugin SDK checks and plugin host tests)
-- macOS with Xcode for `apps/mac/`, or Windows 11 with .NET 10 SDK, Visual Studio 2022 C++ build tools and
-  Developer Mode for `apps/windows/`
+- macOS with Xcode for `apps/mac/`, Windows 11 with .NET 10 SDK, Visual Studio 2022 C++ build tools and
+  Developer Mode for `apps/windows/`, or Linux with `gtk4`, `gtk4-layer-shell`, `wayland`, `pkgconf`, and `librsvg` for
+  `apps/linux/`
 
 Run `just sdk-setup` once after cloning to install the plugin SDK dev dependencies. The
 [README](README.md#build-from-source) shows how to build the apps without a signing certificate.

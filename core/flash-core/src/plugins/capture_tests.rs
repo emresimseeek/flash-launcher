@@ -23,6 +23,7 @@ use crate::action::Action;
 #[cfg(target_os = "macos")]
 use crate::core::Event;
 use crate::core::{Core, CoreConfig};
+#[cfg(not(target_os = "linux"))]
 use crate::error::ErrorKind;
 #[cfg(target_os = "macos")]
 use crate::image_text::EMPTY_IMAGE_TEXT_MESSAGE;
@@ -348,9 +349,9 @@ fn the_capture_bit_is_refused_off_macos_and_windows() {
         capture: true,
         ..CoreConfig::default()
     });
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     assert!(res.is_ok());
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     assert_eq!(res.err().unwrap().kind(), ErrorKind::InvalidArgument);
 }
 

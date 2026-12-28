@@ -73,15 +73,62 @@ pub const WINDOWS_TERMINALS: [TerminalDef; 1] = [TerminalDef {
     name: "Windows Terminal",
 }];
 
-#[cfg(not(target_os = "windows"))]
+/// Supported Linux terminals matched by `.desktop` identifier.
+pub const LINUX_TERMINALS: [TerminalDef; 7] = [
+    TerminalDef {
+        id: "kitty",
+        app_id: "kitty.desktop",
+        name: "kitty",
+    },
+    TerminalDef {
+        id: "ghostty",
+        app_id: "com.mitchellh.ghostty.desktop",
+        name: "Ghostty",
+    },
+    TerminalDef {
+        id: "foot",
+        app_id: "foot.desktop",
+        name: "foot",
+    },
+    TerminalDef {
+        id: "alacritty",
+        app_id: "Alacritty.desktop",
+        name: "Alacritty",
+    },
+    TerminalDef {
+        id: "wezterm",
+        app_id: "org.wezfurlong.wezterm.desktop",
+        name: "WezTerm",
+    },
+    TerminalDef {
+        id: "konsole",
+        app_id: "org.kde.konsole.desktop",
+        name: "Konsole",
+    },
+    TerminalDef {
+        id: "gnome-terminal",
+        app_id: "org.gnome.Terminal.desktop",
+        name: "Terminal",
+    },
+];
+
+#[cfg(target_os = "macos")]
 const THIS_OS_TERMINALS: &[TerminalDef] = &MAC_TERMINALS;
+#[cfg(target_os = "linux")]
+const THIS_OS_TERMINALS: &[TerminalDef] = &LINUX_TERMINALS;
 #[cfg(target_os = "windows")]
 const THIS_OS_TERMINALS: &[TerminalDef] = &WINDOWS_TERMINALS;
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+const THIS_OS_TERMINALS: &[TerminalDef] = &MAC_TERMINALS;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
 const DEFAULT_PREFERRED: &str = "terminal";
+#[cfg(target_os = "linux")]
+const DEFAULT_PREFERRED: &str = "kitty";
 #[cfg(target_os = "windows")]
 const DEFAULT_PREFERRED: &str = "wt";
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+const DEFAULT_PREFERRED: &str = "terminal";
 
 fn check_preferred(value: &Value) -> Result<(), &'static str> {
     let Some(s) = value.as_str() else {
@@ -90,21 +137,27 @@ fn check_preferred(value: &Value) -> Result<(), &'static str> {
     if THIS_OS_TERMINALS.iter().any(|t| t.id == s) {
         Ok(())
     } else {
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "linux")]
         {
-            Err("must be one of terminal, iterm, ghostty, warp")
+            Err("must be one of kitty, ghostty, foot, alacritty, wezterm, konsole, gnome-terminal")
         }
         #[cfg(target_os = "windows")]
         {
             Err("must be wt")
         }
+        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+        {
+            Err("must be one of terminal, iterm, ghostty, warp")
+        }
     }
 }
 
-#[cfg(not(target_os = "windows"))]
-const DEFAULT_PREFERRED_TOML: &str = "\"terminal\"";
+#[cfg(target_os = "linux")]
+const DEFAULT_PREFERRED_TOML: &str = "\"kitty\"";
 #[cfg(target_os = "windows")]
 const DEFAULT_PREFERRED_TOML: &str = "\"wt\"";
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+const DEFAULT_PREFERRED_TOML: &str = "\"terminal\"";
 
 /// `[terminals]` settings schema.
 pub static TERMINALS_SCHEMA: Schema = Schema {
@@ -113,7 +166,11 @@ pub static TERMINALS_SCHEMA: Schema = Schema {
         key: "preferred",
         kind: SettingKind::String,
         default: DEFAULT_PREFERRED_TOML,
-        doc: "The terminal Flash opens for Run in Terminal and Open in Terminal. If it is not installed, Flash uses Terminal (macOS) or Windows Terminal.",
+        doc: if cfg!(target_os = "linux") {
+            "The terminal Flash opens for Run in Terminal and Open in Terminal. If it is not installed, Flash uses the system terminal."
+        } else {
+            "The terminal Flash opens for Run in Terminal and Open in Terminal. If it is not installed, Flash uses Terminal (macOS) or Windows Terminal."
+        },
         check: Some(check_preferred),
         sync: SyncRule::PLAIN,
     }],
@@ -427,10 +484,10 @@ impl TerminalResolver {
 }
 
 #[cfg_attr(
-    not(target_os = "windows"),
+    target_os = "macos",
     expect(
         clippy::unnecessary_wraps,
-        reason = "Windows target returns None when Windows Terminal is not installed"
+        reason = "Linux and Windows targets return None when no supported terminal is installed"
     )
 )]
 fn resolve_id(
@@ -447,14 +504,23 @@ fn resolve_id(
     if installed.contains_key(DEFAULT_PREFERRED) {
         return Some(DEFAULT_PREFERRED);
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
     {
-        // Terminal.app is always present on macOS even before the first apps_sync.
-        Some("terminal")
+        for def in THIS_OS_TERMINALS {
+            if installed.contains_key(def.id) {
+                return Some(def.id);
+            }
+        }
+        None
     }
     #[cfg(target_os = "windows")]
     {
         None
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        // Terminal.app is always present on macOS even before the first apps_sync.
+        Some("terminal")
     }
 }
 
@@ -765,7 +831,11 @@ mod tests {
 
     #[test]
     fn both_terminal_tables_hold_the_same_shape() {
-        for def in MAC_TERMINALS.iter().chain(WINDOWS_TERMINALS.iter()) {
+        for def in MAC_TERMINALS
+            .iter()
+            .chain(LINUX_TERMINALS.iter())
+            .chain(WINDOWS_TERMINALS.iter())
+        {
             assert_ne!(def.id, "");
             assert_ne!(def.app_id, "");
             assert_ne!(def.name, "");
@@ -854,14 +924,13 @@ mod tests {
         );
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     #[test]
     fn warp_takes_no_command_and_falls_back() {
         let mut installed = HashMap::new();
         installed.insert("terminal", "icon-t".to_owned());
         installed.insert("warp", "icon-w".to_owned());
         assert_eq!(resolve_id("warp", &installed, false), Some("warp"));
-        #[cfg(not(target_os = "windows"))]
         assert_eq!(resolve_id("warp", &installed, true), Some("terminal"));
     }
 }

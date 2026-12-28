@@ -171,8 +171,9 @@ pub struct CoreConfig {
     pub browser_tabs: bool,
     /// Enables plugin OAuth sign-in (`flash_plugin_oauth_*`, `auth.token`, `Event::OAuthChanged`).
     pub plugin_oauth: bool,
-    /// Enables the Capture command group (macOS and Windows). On macOS it also enables the capture
-    /// plugin, `Event::ImageTextWanted` and `image_text_recognized`; Windows captures in the app.
+    /// Enables the Capture command group (macOS, Windows, and Linux). On macOS it also enables
+    /// the capture plugin, `Event::ImageTextWanted` and `image_text_recognized`; Windows and
+    /// Linux capture in the app.
     pub capture: bool,
     /// Enables the `native.text_in_images` store entry, background OCR for copied images and
     /// screenshots, and `Pick::ImageText`.
@@ -271,7 +272,13 @@ impl CoreConfig {
         if self.apple_shortcuts && !cfg!(target_os = "macos") {
             return Err(Error::InvalidArgument { what: "flags" });
         }
-        if self.capture && !cfg!(any(target_os = "macos", target_os = "windows")) {
+        if self.capture
+            && !cfg!(any(
+                target_os = "macos",
+                target_os = "windows",
+                target_os = "linux"
+            ))
+        {
             return Err(Error::InvalidArgument { what: "flags" });
         }
         if self.app_note_create && !self.app_notes {

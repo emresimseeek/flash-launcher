@@ -1,0 +1,16 @@
+[Unit]
+Description=Flash keyboard launcher
+Documentation=https://flashlauncher.app
+PartOf=graphical-session.target
+After=graphical-session.target
+# Skip when the app's Launch at Login switch wrote an XDG autostart entry.
+ConditionPathExists=!%E/autostart/app.flashlauncher.flash.desktop
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/flash-linux --background
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

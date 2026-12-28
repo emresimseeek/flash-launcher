@@ -41,7 +41,11 @@ pub const TEXT_SCHEMA: Schema = Schema {
         key: "copy_fallback",
         kind: SettingKind::Bool,
         default: "false",
-        doc: "Copy the selection when an app does not share it. The copy may appear in other clipboard histories, such as Spotlight's, and on your other Apple devices through Universal Clipboard.",
+        doc: if cfg!(target_os = "linux") {
+            "Copy the selection when an app does not share it. The copy may appear in other clipboard histories."
+        } else {
+            "Copy the selection when an app does not share it. The copy may appear in other clipboard histories, such as Spotlight's, and on your other Apple devices through Universal Clipboard."
+        },
         check: None,
         sync: SyncRule::PLAIN,
     }],

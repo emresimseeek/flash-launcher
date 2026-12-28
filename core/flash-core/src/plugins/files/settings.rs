@@ -56,9 +56,9 @@ pub static FILES_SCHEMA: Schema = Schema {
     check: Some(check_section),
 };
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 const DEFAULT_ROOTS: &str = "[\"~\"]";
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 const DEFAULT_ROOTS: &str = "[\"~\", \"/Applications\"]";
 
 fn strings(value: &Value) -> impl Iterator<Item = &str> {
@@ -428,6 +428,8 @@ mod tests {
         let fs_root = if cfg!(windows) { "C:\\" } else { "/" };
         let app_root = if cfg!(windows) {
             "C:\\Program Files"
+        } else if cfg!(target_os = "linux") {
+            "/usr"
         } else {
             "/Applications"
         };

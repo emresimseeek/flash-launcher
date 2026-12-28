@@ -69,6 +69,10 @@ pub struct SourceSpec {
 /// macOS bundle identifier for Obsidian.
 pub const MACOS_OBSIDIAN_APP_ID: &str = "md.obsidian";
 
+/// Linux `.desktop` identifiers for Obsidian.
+#[cfg(target_os = "linux")]
+pub const LINUX_OBSIDIAN_APP_IDS: &[&str] = &["obsidian.desktop", "md.obsidian.Obsidian.desktop"];
+
 /// Supported editor sources on macOS, in merge tie-break order.
 pub const MACOS_SOURCES: &[SourceSpec] = &[
     SourceSpec {
@@ -215,6 +219,117 @@ pub const MACOS_SOURCES: &[SourceSpec] = &[
     },
 ];
 
+/// Supported editor sources on Linux (XDG `.desktop` identifiers).
+pub const LINUX_SOURCES: &[SourceSpec] = &[
+    SourceSpec {
+        index: 0,
+        app_id: "code.desktop",
+        family: SourceFamily::VsCode,
+    },
+    SourceSpec {
+        index: 1,
+        app_id: "visual-studio-code.desktop",
+        family: SourceFamily::VsCode,
+    },
+    SourceSpec {
+        index: 2,
+        app_id: "codium.desktop",
+        family: SourceFamily::VsCode,
+    },
+    SourceSpec {
+        index: 3,
+        app_id: "vscodium.desktop",
+        family: SourceFamily::VsCode,
+    },
+    SourceSpec {
+        index: 4,
+        app_id: "cursor.desktop",
+        family: SourceFamily::VsCode,
+    },
+    SourceSpec {
+        index: 5,
+        app_id: "windsurf.desktop",
+        family: SourceFamily::VsCode,
+    },
+    SourceSpec {
+        index: 6,
+        app_id: "dev.zed.Zed.desktop",
+        family: SourceFamily::Zed {
+            channel: "0-stable",
+        },
+    },
+    SourceSpec {
+        index: 7,
+        app_id: "jetbrains-idea.desktop",
+        family: SourceFamily::JetBrains {
+            recent_file: "recentProjects.xml",
+        },
+    },
+    SourceSpec {
+        index: 8,
+        app_id: "jetbrains-pycharm.desktop",
+        family: SourceFamily::JetBrains {
+            recent_file: "recentProjects.xml",
+        },
+    },
+    SourceSpec {
+        index: 9,
+        app_id: "jetbrains-webstorm.desktop",
+        family: SourceFamily::JetBrains {
+            recent_file: "recentProjects.xml",
+        },
+    },
+    SourceSpec {
+        index: 10,
+        app_id: "jetbrains-clion.desktop",
+        family: SourceFamily::JetBrains {
+            recent_file: "recentProjects.xml",
+        },
+    },
+    SourceSpec {
+        index: 11,
+        app_id: "jetbrains-rustrover.desktop",
+        family: SourceFamily::JetBrains {
+            recent_file: "recentProjects.xml",
+        },
+    },
+    SourceSpec {
+        index: 12,
+        app_id: "jetbrains-goland.desktop",
+        family: SourceFamily::JetBrains {
+            recent_file: "recentProjects.xml",
+        },
+    },
+    SourceSpec {
+        index: 13,
+        app_id: "jetbrains-rider.desktop",
+        family: SourceFamily::JetBrains {
+            recent_file: "recentSolutions.xml",
+        },
+    },
+    SourceSpec {
+        index: 14,
+        app_id: "jetbrains-phpstorm.desktop",
+        family: SourceFamily::JetBrains {
+            recent_file: "recentProjects.xml",
+        },
+    },
+    SourceSpec {
+        index: 15,
+        app_id: "jetbrains-rubymine.desktop",
+        family: SourceFamily::JetBrains {
+            recent_file: "recentProjects.xml",
+        },
+    },
+    SourceSpec {
+        index: 16,
+        app_id: "jetbrains-datagrip.desktop",
+        family: SourceFamily::JetBrains {
+            recent_file: "recentProjects.xml",
+        },
+    },
+];
+
 /// Supported editor sources on Windows (empty until Windows app records supply executable paths).
 pub const WINDOWS_SOURCES: &[SourceSpec] = &[];
 
@@ -223,7 +338,11 @@ pub const WINDOWS_SOURCES: &[SourceSpec] = &[];
 pub const ACTIVE_SOURCES: &[SourceSpec] = MACOS_SOURCES;
 
 /// The active source table for the target OS.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+pub const ACTIVE_SOURCES: &[SourceSpec] = LINUX_SOURCES;
+
+/// The active source table for the target OS.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub const ACTIVE_SOURCES: &[SourceSpec] = WINDOWS_SOURCES;
 
 /// Looks up a source specification by app identifier in `table`.

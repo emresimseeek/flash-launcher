@@ -259,7 +259,11 @@ pub const SYNC_E2EE_SCHEMA: Schema = Schema {
             key: "enabled",
             kind: SettingKind::Bool,
             default: "false",
-            doc: "Encrypt Flash Cloud Sync record payloads client-side before upload (master key stays in OS Keychain).",
+            doc: if cfg!(target_os = "linux") {
+                "Encrypt Flash Cloud Sync record payloads client-side before upload (master key stays in OS keyring)."
+            } else {
+                "Encrypt Flash Cloud Sync record payloads client-side before upload (master key stays in OS Keychain)."
+            },
             check: None,
             sync: SyncRule::Never,
         },

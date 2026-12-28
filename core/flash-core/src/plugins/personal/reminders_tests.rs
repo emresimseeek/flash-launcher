@@ -129,9 +129,7 @@ fn reminders_need_their_bit_and_switch() {
     let (off_switch, rx_off, _dir2) = start_core("off-switch", true, false);
     let (q_off, b_off, root_off) = search_scope(&off_switch, &rx_off, Scope::Root, "reminders");
     let off_idx = root_off.iter().position(|r| r.title == "Search Reminders");
-    if cfg!(target_os = "windows") {
-        assert!(off_idx.is_none());
-    } else {
+    if cfg!(target_os = "macos") {
         let idx = u32::try_from(off_idx.expect("discoverable Search Reminders")).unwrap();
         assert_eq!(
             off_switch
@@ -139,6 +137,8 @@ fn reminders_need_their_bit_and_switch() {
                 .unwrap(),
             Action::FlashCommand("settings:integrations".to_owned())
         );
+    } else {
+        assert!(off_idx.is_none());
     }
     let (_, _, scope_off) = search_scope(&off_switch, &rx_off, Scope::Reminders, "");
     assert_eq!(scope_off, []);
@@ -152,9 +152,7 @@ fn reminders_need_their_bit_and_switch() {
     let (root_q, root_b, root_on) = search_scope(&off_switch, &rx_off, Scope::Root, "remind");
     let has_search = root_on.iter().any(|r| r.title == "Search Reminders");
     let has_add = root_on.iter().any(|r| r.title == "Add Reminder");
-    if cfg!(target_os = "windows") {
-        assert!(!has_search && !has_add);
-    } else {
+    if cfg!(target_os = "macos") {
         assert!(has_search && has_add);
         let search_idx = root_on
             .iter()
@@ -186,6 +184,8 @@ fn reminders_need_their_bit_and_switch() {
                 .unwrap(),
             Action::ShowList("reminder_add".to_owned())
         );
+    } else {
+        assert!(!has_search && !has_add);
     }
 }
 

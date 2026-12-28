@@ -160,6 +160,7 @@ impl AppScope {
 
 const MAC_APP_PATHS: &[&str] = &["apps/mac/Flash/"];
 const MAC_WRAPPER_PATHS: &[&str] = &["apps/mac/FlashCore/"];
+const LINUX_APP_PATHS: &[&str] = &["apps/linux/"];
 
 // The app links the generated token files and the icon copies, so design changes reach it too.
 const WINDOWS_APP_PATHS: &[&str] = &[
@@ -204,6 +205,11 @@ pub fn mac_scope(changed: &[&str]) -> AppScope {
 /// The Windows scope of `changed`: which C# test projects run.
 pub fn windows_scope(changed: &[&str]) -> AppScope {
     app_scope(changed, WINDOWS_WRAPPER_PATHS, WINDOWS_APP_PATHS)
+}
+
+/// The Linux scope of `changed`: whether the GTK4 Linux app changed.
+pub fn linux_scope(changed: &[&str]) -> AppScope {
+    app_scope(changed, &[], LINUX_APP_PATHS)
 }
 
 /// The folder of the workspace, relative to the repository root.
@@ -266,7 +272,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        AppScope, Member, Scope, mac_scope, members, scope, sdk_scope, split_nul, windows_scope,
+        AppScope, Member, Scope, linux_scope, mac_scope, members, scope, sdk_scope, split_nul,
+        windows_scope,
     };
     use crate::TaskError;
 
@@ -475,6 +482,25 @@ mod tests {
             "apps/windows/flash.slnx",
         ];
         assert_eq!(mac_scope(&changed), AppScope::None);
+    }
+
+    #[test]
+    fn linux_scope_app_and_other_paths() {
+        assert_eq!(linux_scope(&["apps/linux/src/main.rs"]), AppScope::App);
+        assert_eq!(
+            linux_scope(&["apps/linux/Cargo.toml", "README.md"]),
+            AppScope::App
+        );
+        assert_eq!(
+            linux_scope(&[
+                "core/flash-core/src/lib.rs",
+                "apps/mac/Flash/Package.swift",
+                "apps/windows/Flash.App.slnx",
+                "apps/linux",
+            ]),
+            AppScope::None
+        );
+        assert_eq!(linux_scope(&[]), AppScope::None);
     }
 
     #[test]

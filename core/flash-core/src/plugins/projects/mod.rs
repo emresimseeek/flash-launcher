@@ -9,6 +9,7 @@ pub mod limits;
 pub mod loader;
 pub mod normalize;
 pub mod readers;
+pub mod readers_linux;
 pub mod sources;
 pub mod uri;
 pub(crate) use crate::xml;
@@ -41,9 +42,8 @@ use self::loader::ScopeLoader;
 use self::normalize::{
     NormalizeCounts, NormalizedProject, interleave_sources, normalize_source, parse_stable_id,
 };
-use self::readers::{
-    filter_xcode_paths, read_jetbrains_source, read_vscode_source, read_zed_source,
-};
+use self::readers::filter_xcode_paths;
+use self::readers_linux::{default_app_support_dir, load_source_entries};
 use self::sources::{ACTIVE_SOURCES, SourceFamily, SourceSpec, find_source};
 
 /// Setting key under `[projects]` enabling the Search Projects integration.
@@ -66,7 +66,7 @@ pub static PROJECTS_SCHEMA: Schema = Schema {
 const LOADING_STABLE_ID: &str = "__loading__";
 
 #[cfg_attr(
-    all(not(target_os = "macos"), not(test)),
+    all(target_os = "windows", not(test)),
     expect(
         dead_code,
         reason = "macOS row-action table is swept by cross-OS tests"
@@ -98,7 +98,7 @@ pub(crate) const MAC_ACTIONS: [ActionSpec; 5] = [
 ];
 
 #[cfg_attr(
-    all(target_os = "macos", not(test)),
+    all(not(target_os = "windows"), not(test)),
     expect(
         dead_code,
         reason = "Windows row-action table is swept by cross-OS tests"
@@ -122,10 +122,10 @@ pub(crate) const WINDOWS_ACTIONS: [ActionSpec; 5] = [
     ActionSpec::Fixed(SET_HOTKEY),
 ];
 
-#[cfg(target_os = "macos")]
+#[cfg(not(target_os = "windows"))]
 const PROJECT_ACTIONS: &[ActionSpec] = &MAC_ACTIONS;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
 const PROJECT_ACTIONS: &[ActionSpec] = &WINDOWS_ACTIONS;
 
 /// Shared presence flags for the integration entry commands (`projects.search`, `obsidian.search`).
@@ -174,11 +174,11 @@ pub struct PresentSource {
 
 impl PresentSource {
     pub(crate) fn app_path(&self) -> Option<&str> {
-        #[cfg(target_os = "macos")]
+        #[cfg(not(target_os = "windows"))]
         {
             (!self.launch.is_empty()).then_some(self.launch.as_str())
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
         {
             (!self.reveal_path.is_empty()).then_some(self.reveal_path.as_str())
         }
@@ -465,7 +465,7 @@ impl ProjectsPlugin {
         let Some(home) = home_opt else {
             return Vec::new();
         };
-        let app_support = home.join("Library").join("Application Support");
+        let app_support = default_app_support_dir(&home);
         let cancel = AtomicBool::new(false);
         let mut counts = NormalizeCounts::default();
         let per_source = flash_index::qos::with_materialization_off(|| {
@@ -660,29 +660,16 @@ fn load_all_sources(
         if cancel.load(Ordering::Acquire) {
             return collected;
         }
-        let raw = match src.spec.family {
-            SourceFamily::VsCode => {
-                let bundle = PathBuf::from(&src.launch);
-                match read_vscode_source(&bundle, home, app_support, &mut seen_dbs, blocked) {
-                    Ok(r) => r,
-                    Err(_) => continue,
-                }
-            }
-            SourceFamily::Zed { channel } => match read_zed_source(channel, app_support, blocked) {
-                Ok(r) => r,
-                Err(_) => continue,
-            },
-            SourceFamily::JetBrains { recent_file } => {
-                let bundle = PathBuf::from(&src.launch);
-                match read_jetbrains_source(&bundle, recent_file, home, app_support, blocked) {
-                    Ok(r) => r,
-                    Err(_) => continue,
-                }
-            }
-            SourceFamily::Xcode => match pending_xcode {
-                Some(paths) => filter_xcode_paths(paths),
-                None => Vec::new(),
-            },
+        let Some(raw) = load_source_entries(
+            src.spec,
+            &src.launch,
+            pending_xcode,
+            home,
+            app_support,
+            &mut seen_dbs,
+            blocked,
+        ) else {
+            continue;
         };
         let norm = normalize_source(src.spec.app_id, &src.name, &raw, home, blocked, counts);
         collected.push((src.spec.index, norm));
@@ -728,7 +715,7 @@ fn run_projects_load(
     let Some(home) = home_opt else {
         return;
     };
-    let app_support = home.join("Library").join("Application Support");
+    let app_support = default_app_support_dir(&home);
     let mut counts = NormalizeCounts::default();
 
     let per_source = flash_index::qos::with_materialization_off(|| {
@@ -972,7 +959,7 @@ impl Plugin for ProjectsPlugin {
         if stable_id == LOADING_STABLE_ID {
             return;
         }
-        out.extend(PROJECT_ACTIONS);
+        out.extend_for_os(PROJECT_ACTIONS);
     }
 
     fn shortcuts(&self, out: &mut Vec<Shortcut>) {

@@ -9,7 +9,7 @@
   IgnorableNamespaces="uap uap5 uap10 desktop4 rescap">
 
   <!-- Official Microsoft Store identity from Partner Center (Store ID: 9N1V2F95D4RM). -->
-  <Identity Name="FlashLauncher.FlashLauncher" Publisher="CN=680E8380-1518-4D8A-A9C5-96532E9E6766" Version="0.4.0.0" ProcessorArchitecture="x64" />
+  <Identity Name="FlashLauncher.FlashLauncher" Publisher="CN=680E8380-1518-4D8A-A9C5-96532E9E6766" Version="0.5.0.0" ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>Flash Launcher</DisplayName>

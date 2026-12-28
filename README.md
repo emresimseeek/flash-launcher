@@ -43,12 +43,38 @@
 ## Download
 
 - **macOS (Apple Silicon, macOS 26+):** Ships as one unified Developer ID-signed and Apple-notarized `Flash.app` DMG from [GitHub Releases](https://github.com/emresimseeek/flash-launcher/releases/latest), alongside dated SemVer **Nightly** pre-releases (`v*-nightly.YYYYMMDD.<run>`) on the [Releases page](https://github.com/emresimseeek/flash-launcher/releases). Switch channels anytime in **Settings → General → Update track (`Stable` / `Nightly`)** without losing macOS permissions or settings.
-- **Windows 11:** Native WinUI 3 + NativeAOT app featuring the Spatial Glass Dock, Dynamic Island / Top Bar, Fluent 2 Settings, and Space Black Matte / Warm Cream / live System & Accent themes — Store distribution is coming alongside `v0.3.3`, and you can build from source today using the steps below.
+- **Windows 11:** Native WinUI 3 + NativeAOT app featuring the Spatial Glass Dock, Dynamic Island / Top Bar, Fluent 2 Settings, and Space Black Matte / Warm Cream / live System & Accent themes — The package carries its Microsoft Store identity since `v0.4.0`; GitHub Releases contain no Windows build, so build it from source using the steps below.
+- **Arch Linux (x86_64):** Native GTK4 app built for Wayland and tested on Hyprland. Install it from the signed [pacman repository](#arch-linux-repository), or download the `flash-launcher-*-x86_64.pkg.tar.zst` package from [GitHub Releases](https://github.com/emresimseeek/flash-launcher/releases/latest) and run `sudo pacman -U <file>`. Other distributions and desktops are not supported.
 
-Verify any release download against `SHA256SUMS.txt`:
+Verify any release download against `SHA256SUMS.txt` (macOS) or `SHA256SUMS-linux.txt` (Arch Linux):
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt
+sha256sum -c SHA256SUMS-linux.txt
+```
+
+### Arch Linux repository
+
+Trust the package key once:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/emresimseeek/flash-launcher/main/packaging/arch/flash-launcher.asc
+sudo pacman-key --add flash-launcher.asc
+sudo pacman-key --lsign-key 5D6E78AF18188B4685756B0CF5435B0A7BFC859D
+```
+
+Add the repository to `/etc/pacman.conf`:
+
+```ini
+[flash]
+SigLevel = Required
+Server = https://github.com/emresimseeek/flash-launcher/releases/download/arch
+```
+
+Then install Flash; later updates arrive with every system update:
+
+```sh
+sudo pacman -Syu flash-launcher
 ```
 
 ## What Flash does
@@ -72,7 +98,7 @@ shasum -a 256 -c SHA256SUMS.txt
 ## Why it feels fast and private
 
 - **Native on each platform:** Dedicated Swift/AppKit (`macOS 26+`, Liquid Glass) and C#/WinUI 3 (`Windows 11`, NativeAOT, Spatial Glass Dock, Dynamic Island / Top Bar, Fluent 2 Settings) shells over one shared Rust core and frozen C ABI bridge (`flash-ffi`).
-- **Local-first by default:** Your files, clipboard history, snippets, notes, dictation history, and AI memories stay on your machine. No account is required, local builds stay offline by default, and optional cloud sync only runs if you sign in.
+- **Local-first by default:** Your files, clipboard history, snippets, notes, and dictation history stay on your machine. No account is required, local builds stay offline by default, and optional cloud sync only runs if you sign in.
 - **Space Black Matte, Warm Cream & live OS themes:** Ships **Space Black Matte** and **Warm Cream** defaults alongside curated palettes (`Midnight`, `Nord`, `Warm Paper`, `High Contrast`, `Sunset`, `Flash Classic`), live OS System Dark/Light & Windows Accent sync, and **Theme Studio** for custom `.flashtheme` palettes with live multi-window recoloring and WCAG 2.1 AA contrast validation, backed by generated design tokens (`design/tokens/`).
 
 ## Build from source
@@ -105,6 +131,82 @@ mkdir "$FLASH_BENCH_LOCK" && { just win-app; rmdir "$FLASH_BENCH_LOCK"; }
 ```
 
 During development, run `just fast` for fast incremental checks and `just check` for the full verification suite. `just hooks` installs the pre-push hook that verifies `just check`.
+
+## Linux (Hyprland on Arch Linux)
+
+`apps/linux` is a GTK4 + `gtk4-layer-shell` shell over `flash-core` built for Hyprland on Arch Linux.
+
+### What works
+
+- Layer-shell launcher panel with root search, apps, files, clipboard history (Wayland data-control), snippets, quicklinks, calculator, emoji grid, and fallbacks.
+- Hyprland window management, saved layouts, Switch Windows, and paste chords (`Ctrl+V`, or `Ctrl+Shift+V` in terminals).
+- Floating Notes, Tasks, Calendar, Timers, System Monitor, MPRIS Media Controller, BlueZ Bluetooth, NetworkManager Wi-Fi, and `pactl` audio switching.
+- Quick Capture (`grim`), screen OCR (`tesseract`), ScreenCast recording (`gst-launch-1.0` + `ffmpeg`), and desktop tools.
+- Extensions, Store, Script Commands, pushed plugin pages, What's New release notes, browser Native Messaging host, migrator, password manager CLIs (`op`/`bw`), and the `pacman` Packages scope (optional `paru`/`yay`).
+- Local dictation and voice notes with `whisper.cpp`; the model is downloaded in Settings. A dictation hotkey can toggle or work while it is held.
+- Plugins run in `flash-box`, which confines itself with Landlock and seccomp.
+
+### Install & build
+
+Build the binary and helpers directly:
+
+```sh
+just linux-app
+```
+
+Build the Arch package into the target folder from the local checkout:
+
+```sh
+just linux-package
+sudo pacman -U core/target/arch/flash-launcher-*.pkg.tar.zst
+```
+
+The package installs `/usr/bin/flash-linux`, `/usr/lib/flash/flash-box`, `/usr/lib/flash/flash`, the `app.flashlauncher.flash` desktop entry, hicolor icons, `/usr/share/flash/WhatsNew.md`, license files, and a disabled-by-default user unit at `/usr/lib/systemd/user/flash.service`.
+
+To start Flash with your graphical session, either enable **Launch at Login** in **Settings → General** (writes `$XDG_CONFIG_HOME/autostart/app.flashlauncher.flash.desktop`) or run `systemctl --user enable --now flash.service`. The unit skips itself when the XDG autostart file exists so two copies do not start.
+
+### Binding the launcher key
+
+Flash registers hotkeys at run time over the Hyprland control socket (`eval hl.bind(...)` on Hyprland 0.57+ Lua configs, `keyword bind` on classic configs). It inspects `j/binds` first so it never overrides a user bind, and it **never writes `~/.config/hypr/`**.
+
+Outside Hyprland, Flash tries `org.freedesktop.portal.GlobalShortcuts` over D-Bus. If your desktop has no portal shortcut support, bind `flash-linux toggle` in your desktop settings.
+
+### Optional programs
+
+| Package | Used for |
+| --- | --- |
+| `hyprland` | Runtime hotkeys, window management, paste chords, and DPMS |
+| `hyprlock` (or `swaylock` / `waylock` / `gtklock`) | Screen lock command |
+| `grim` | Wayland screenshots and Quick Capture |
+| `tesseract`, `tesseract-data-eng`, `tesseract-data-tur` | Screen and image OCR |
+| `gstreamer`, `gst-plugin-pipewire`, `gst-plugins-bad-libs`, `ffmpeg` | ScreenCast recording, camera mirror, image and video tools |
+| `xdg-desktop-portal-hyprland` | ScreenCast portal for screen recording |
+| `libpulse` (`pactl`) | Audio device switching and volume control |
+| `pipewire-audio` (`pw-cat`) | Ambient Noise generator |
+| `bluez` | Bluetooth device list, connect, and battery HUD |
+| `networkmanager` | Wi-Fi scanning and switching |
+| `upower` | Battery health and charging stats |
+| `brightnessctl` / `ddcutil` | Hardware brightness for built-in and external displays |
+| `speech-dispatcher` / `espeak-ng` | Read Aloud speech synthesis |
+| `gnome-keyring` or `keepassxc` | Secret Service (`org.freedesktop.secrets`) keyring |
+| `gsettings-desktop-schemas` | Dark/light color-scheme toggle via `gsettings` |
+| `gtk3` (`gtk-launch`) | Launching `.desktop` targets with arguments |
+| `iproute2` (`ip`) | IP Addresses scope |
+| `util-linux` (`setsid`) | Detaching launched apps from Flash |
+| `bitwarden-cli` (`bw`) | Bitwarden password manager integration |
+| `1password-cli` (AUR, `op`) | 1Password password manager integration |
+| `paru` / `yay` (AUR) | Optional AUR helpers in the Packages scope |
+| `nodejs` (24.12+) | TypeScript plugins |
+
+### Known differences to macOS
+
+- No Apple Speech, Apple Shortcuts, macOS Dictionary, EventKit, Stage Manager, or menu-bar item search.
+- Clipboard watching uses Wayland `ext-data-control-v1` (or `zwlr-data-control-unstable-v1`), not `NSPasteboard`.
+- Pasting uses Hyprland `send_shortcut` chords instead of `CGEventPost`.
+- Secrets use `org.freedesktop.secrets` over D-Bus instead of Keychain.
+- `settings_panes` is disabled on Linux.
+- Dictated text appears when the recording ends, not while you speak, and Escape does not cancel while another window has the focus; the pill has a button for that.
+- Synced lyrics are off until you switch them on, because they send title and artist to `lrclib.net`.
 
 ## Architecture & Docs
 

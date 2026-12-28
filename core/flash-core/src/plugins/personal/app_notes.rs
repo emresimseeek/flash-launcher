@@ -52,7 +52,7 @@ pub const APP_NOTE_FLAG_LOCKED: u16 = 1;
 const MINUTES_PER_DAY: u16 = 24 * 60;
 const CREATE_STABLE_ID: &str = "create";
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
 mod words {
     pub(super) const SETTING_DOC: &str =
         "Lists Apple Notes by title in a Search Apple Notes scope and creates new notes.";
@@ -65,6 +65,15 @@ mod words {
 #[cfg(target_os = "windows")]
 mod words {
     pub(super) const SETTING_DOC: &str = "Lists OneNote pages by title in a Search OneNote scope.";
+    pub(super) const UNTITLED_NOTE: &str = "Untitled Note";
+    pub(super) const LOCKED_SUFFIX: &str = "Locked";
+    pub(super) const CREATE_PREFIX: &str = "Create Note \u{201C}";
+    pub(super) const CREATE_SUFFIX: &str = "\u{201D}";
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+mod words {
+    pub(super) const SETTING_DOC: &str = "Notes integration is not available on this platform.";
     pub(super) const UNTITLED_NOTE: &str = "Untitled Note";
     pub(super) const LOCKED_SUFFIX: &str = "Locked";
     pub(super) const CREATE_PREFIX: &str = "Create Note \u{201C}";

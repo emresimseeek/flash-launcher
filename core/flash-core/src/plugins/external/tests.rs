@@ -1,13 +1,17 @@
 //! Installed local plugins through the core, over a fake host.
 
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use flash_plugin_host::HostState;
+use flash_plugin_host::manifest_io::ManifestProblem;
+use flash_plugin_protocol::manifest::Manifest;
 
 use super::test_support::{
     Call, GatedManifests, fixture, fixture_with, manifest, path_str, plugin_folder,
 };
+use super::wiring::{DiskManifests, ManifestSource};
 use crate::abi::{Pick, PluginState, Scope};
 use crate::action::Action;
 use crate::error::ErrorKind;
@@ -280,6 +284,38 @@ fn core_new_reads_no_plugin_folder_and_lists_loading_until_the_loader_read_it() 
     f.wait_list("read", |l| l[0].0 != PluginState::Loading as u32);
 }
 
+/// Reports each packed plugin folder the loader reads.
+struct ReportedBoxes(Mutex<mpsc::Sender<PathBuf>>);
+
+impl ManifestSource for ReportedBoxes {
+    fn read(&self, folder: &Path) -> Result<Manifest, ManifestProblem> {
+        DiskManifests.read(folder)
+    }
+
+    fn read_box(&self, folder: &Path) -> Result<Manifest, ManifestProblem> {
+        let _ = self.0.lock().unwrap().send(folder.to_owned());
+        DiskManifests.read_box(folder)
+    }
+}
+
+#[test]
+fn a_start_loads_store_plugins_when_nothing_else_is_installed() {
+    let (sent, folders) = mpsc::channel();
+    let pin = "a".repeat(64);
+    let f = fixture_with(
+        "store-only-start",
+        &format!("[plugins.store]\n\"alice/demo\" = \"1.0.0+1 blake3:{pin}\"\n"),
+        Arc::new(ReportedBoxes(Mutex::new(sent))),
+    );
+    let read = folders
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the loader reads the store plugin at start");
+    assert_eq!(
+        read,
+        crate::store::install::store_package_dir(f.data.path(), "alice/demo")
+    );
+}
+
 #[test]
 fn free_returns_inside_the_cap_while_a_manifest_read_hangs_and_its_result_changes_nothing() {
     let plugins = flash_testkit::Scratch::new("flash-core-plugin-folders", "loader-free");
@@ -501,17 +537,21 @@ fn every_action_kind_and_pick_resolves_the_snapshot_its_block_came_from() {
         ErrorKind::NotFound
     );
     let list = f.core.row_actions(q, b, 0).unwrap();
-    assert_eq!(list.len(), 8);
+    assert_eq!(list.len(), if cfg!(target_os = "linux") { 7 } else { 8 });
     assert_eq!(list[2].pick, Pick::Action3);
     assert_eq!(&*list[0].footer, "Copy");
     assert_eq!(
         list[6].flags,
         crate::row_actions::ROW_ACTION_FLAG_DESTRUCTIVE
     );
-    assert_eq!(
-        list[7].kind,
-        crate::row_actions::RowActionKind::ConfigurePlugin
-    );
+    if cfg!(not(target_os = "linux")) {
+        assert_eq!(
+            list[7].kind,
+            crate::row_actions::RowActionKind::ConfigurePlugin
+        );
+    } else {
+        assert_eq!(list.len(), 7);
+    }
     // Four newer replies push this block's snapshot out of the ring.
     for n in 0..4 {
         f.host.reply("me/uuid", q + n, rows3());

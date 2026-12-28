@@ -75,7 +75,7 @@ Two tiers, nothing in between:
   2-3 minutes, on demand or with `FLASH_FORCE_UI=os`) and the full `just mac-ui-test` (127 steps, about 19
   minutes, run on releases via `just release-check` / `FLASH_FORCE_UI=1`); on Windows `win-format-check` (`dotnet format` of
   `Flash.App.slnx`), `win-test` (the headless logic and UI flow tests), `win-app` (the NativeAOT MSIX, its package checks and the
-  development registration), and on demand `win-ui-os` (`FLASH_FORCE_UI=os`, 18 OS-only steps) or `win-ui-test` (`FLASH_FORCE_UI=1` / `just release-check`, full real-app suite); on Linux the shared gates only. Each machine checks its own platform's app on
+  development registration), and on demand `win-ui-os` (`FLASH_FORCE_UI=os`, 18 OS-only steps) or `win-ui-test` (`FLASH_FORCE_UI=1` / `just release-check`, full real-app suite); on Linux `linux-lint` (`cargo fmt --check` and `cargo clippy --locked --all-targets -- -D warnings`), `linux-test` (`cargo test --locked`), and `linux-app` (release build of `flash-linux`, `flash-box`, and `flash`), while macOS `xcodebuild` and Windows `.NET UI` gates are skipped with one clear line. Each machine checks its own platform's app on
   push, and every machine runs all the shared gates. A Windows machine whose `dotnet` on PATH is not the .NET 10 SDK
   sets `FLASH_DOTNET` (and `DOTNET_ROOT`) to the SDK; one where the NativeAOT linker cannot find the build tools by
   itself sets `FLASH_VCVARS` to `vcvars64.bat`. `win-app` refuses to run unless the bench lock is held, so on
@@ -632,3 +632,23 @@ Swapping the default matcher is a maintainer decision: it is the `DefaultMatcher
   `[cloud] origin` names a development server.
 - Cargo rebuilds `flash-core` when the variable changes, but the staleness checks of `just fast` look only at
   changed files: after changing it, rebuild the library yourself (`just xcframework` or `just win-ffi`).
+
+## Linux app
+
+- `apps/linux` is its own Cargo workspace (`flash-linux`, GTK4 + `gtk4-layer-shell`) with direct path dependencies on `core/flash-core` and `core/flash-pages`.
+- Build release binaries (`flash-linux`, `flash-box`, and `flash`) with `just linux-app`.
+- Build the Arch Linux package into `<cargo target>/arch` with `just linux-package` (runs `makepkg -f` against `packaging/arch/PKGBUILD` from the local checkout with `--locked`).
+- Run Linux lint and unit tests with `just linux-lint` and `just linux-test`.
+- On Linux, `just fast` runs `linux-lint` and `linux-test` whenever `apps/linux/` (`cargo xtask affected --linux`) or the Rust core changes. On macOS and Windows it skips the Linux scope with one line.
+- On Linux, `just check` runs the `linux-only` profile (`cargo xtask gate-scope`) when only `apps/linux/` changed, or includes `linux-lint`, `linux-test`, and `linux-app` in `full`. Gates that cannot run on Linux (`xcodebuild` and Windows `.NET UI`) print one clear skip line and are never skipped silently.
+
+### Picture modes
+
+All picture and host modes require `--monitor <connector>` so they never take focus from an unrelated monitor:
+
+- `--screenshot <file.png> --monitor <connector> [--backdrop <image>] [--query <text>] [--appearance <dark|light>] [--work-area <WxH>] [--canvas <WxH>]`: maps the window with `KeyboardMode::None`, renders the launcher, saves the PNG, and exits.
+- `--preview <scene> --monitor <connector> [--appearance <dark|light>]`: maps the layer-shell panel with synthetic data in `--data-dir` without taking focus and closes after 3 seconds.
+- `--settings-host --monitor <connector> [--settings-page <slug>] [--appearance <dark|light>] [--accent <name>] [--settings-size <WxH>]`
+- `--notes-host --monitor <connector> [--notes-tab <notes|tasks>] [--notes-sample] [--appearance <dark|light>]`
+- `--calendar-host --monitor <connector> [--calendar-view <day|5days|week>] [--calendar-inspector] [--calendar-sample] [--appearance <dark|light>]`
+- `--float-host <checklist|clock|timer> --monitor <connector> [--appearance <dark|light>]`

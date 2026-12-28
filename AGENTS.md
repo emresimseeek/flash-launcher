@@ -6,7 +6,7 @@ Instructions for AI coding agents and automated contributors working in this rep
 
 Read these files before making non-trivial changes:
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Rust core, C ABI boundary, macOS SwiftUI/AppKit app, Windows WinUI 3 app, and WASM plugin sandbox.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Rust core, C ABI boundary, macOS SwiftUI/AppKit app, Windows WinUI 3 app, Linux GTK4 app, and WASM plugin sandbox.
 - [DEVELOPMENT.md](DEVELOPMENT.md) — complete build commands, verification gates, Bridge v1 rules, and platform invariants.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — pull request workflow, commit style, and coding standards.
 
@@ -14,6 +14,7 @@ Read these files before making non-trivial changes:
 
 - **Local-first & privacy-preserving:** never log clipboard text, secrets, passwords, file paths, or user queries. Official cloud origins (`FLASH_CLOUD_ORIGIN`) and store keys (`FLASH_STORE_ROOT_KEY`) are injected only at release build time; local builds stay offline by default.
 - **Rust core + thin native shells:** keep search, ranking, storage, plugin protocol, and business logic in `core/` (Rust) and expose it over the C ABI (`core/flash-ffi`). Do not duplicate core logic in Swift or C#.
+- **Linux shell (`apps/linux`):** separate Cargo workspace built on GTK4 + `gtk4-layer-shell` over `flash-core`, with `#![forbid(unsafe_code)]` and the same 1,000-line file cap.
 - **Bridge v1 freeze:** C ABI changes must be strictly additive. Never remove, rename, or reorder existing fields or enum variants. Re-run `just bindings` / `cargo xtask gen` when touching FFI types.
 - **Plugin API 1.0:** `flash_plugin_protocol::message::API_VERSION` is `"1.0"`. Any change to plugin protocol types must regenerate schemas, TypeScript types, and vendored SDK copies with `cd core && cargo xtask protocol`.
 - **Design tokens:** never hardcode colors, spacing, corner radii, or typography values in macOS or Windows UI code; use `design/tokens/` and verify with `cargo xtask tokens --check` and `cargo xtask ui-values`.

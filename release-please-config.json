@@ -106,6 +106,19 @@
           "type": "toml",
           "path": "core/Cargo.lock",
           "jsonpath": "$.package[?(@.name.value=='xtask')].version"
+        },
+        {
+          "type": "generic",
+          "path": "apps/linux/Cargo.toml"
+        },
+        {
+          "type": "toml",
+          "path": "apps/linux/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='flash-linux')].version"
+        },
+        {
+          "type": "generic",
+          "path": "packaging/arch/PKGBUILD"
         }
       ]
     }

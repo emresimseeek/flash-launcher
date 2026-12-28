@@ -78,6 +78,10 @@ jobs:
     if: needs.preflight.outputs.should_build == 'true'
     runs-on: macos-26
     timeout-minutes: 60
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      channel: ${{ steps.meta.outputs.channel }}
+      full_sha: ${{ steps.meta.outputs.full_sha }}
     steps:
       - name: Resolve checkout ref and release channel
         id: resolve
@@ -386,10 +390,12 @@ jobs:
           if [ "$CHANNEL" = "nightly" ]; then
             INTRO="Automated nightly pre-release build from \`main\` (\`${SHORT_SHA}\`)."
             WEB_CHANGELOG_URL="https://flashlauncher.app/changelog/?channel=nightly"
+            ARCH_NOTE=""
             RELEASE_FLAGS=(--prerelease --latest=false)
           else
             INTRO="Stable release build (\`${SHORT_SHA}\`)."
             WEB_CHANGELOG_URL="https://flashlauncher.app/changelog/"
+            ARCH_NOTE="Arch Linux (x86_64): install \`flash-launcher-${RELEASE_TAG#v}-1-x86_64.pkg.tar.zst\` with \`sudo pacman -U\`; its checksum is in \`SHA256SUMS-linux.txt\`."
             RELEASE_FLAGS=(--prerelease=false --latest)
           fi
 
@@ -403,6 +409,8 @@ jobs:
           \`\`\`sh
           shasum -a 256 -c SHA256SUMS.txt
           \`\`\`
+
+          ${ARCH_NOTE}
 
           **Web Changelog:** ${WEB_CHANGELOG_URL}
           EOF
@@ -475,3 +483,13 @@ jobs:
           if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "$KEYCHAIN_PATH" ]; then
             security delete-keychain "$KEYCHAIN_PATH" || true
           fi
+
+  # Stable only: a pacman version cannot hold the hyphen of a nightly tag.
+  arch-x86_64:
+    needs: macos-arm64
+    if: needs.macos-arm64.outputs.channel == 'stable'
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      tag: ${{ needs.macos-arm64.outputs.tag }}
+      sha: ${{ needs.macos-arm64.outputs.full_sha }}
+    secrets: inherit
