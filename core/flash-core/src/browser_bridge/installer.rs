@@ -188,10 +188,10 @@ const LINUX_FLATPAK_BROWSERS: &[BrowserTarget] = &[
 ];
 
 fn active_browser_targets() -> Vec<&'static BrowserTarget> {
-    let mut out: Vec<&'static BrowserTarget> = SUPPORTED_BROWSERS.iter().collect();
+    let targets = SUPPORTED_BROWSERS.iter();
     #[cfg(target_os = "linux")]
-    out.extend(LINUX_FLATPAK_BROWSERS.iter());
-    out
+    let targets = targets.chain(LINUX_FLATPAK_BROWSERS.iter());
+    targets.collect()
 }
 
 /// Detection & installation status of one desktop browser.

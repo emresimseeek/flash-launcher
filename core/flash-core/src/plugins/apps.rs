@@ -618,7 +618,7 @@ const TABLES: &AppTables<'static> = &LINUX_TABLES;
 #[cfg(target_os = "windows")]
 const TABLES: &AppTables<'static> = &WINDOWS_TABLES;
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub(crate) fn os_tables() -> &'static AppTables<'static> {
     TABLES
 }
