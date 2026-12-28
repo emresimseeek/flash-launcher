@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 
 use flash_index::Blocked;
 
+use super::readers::RawProject;
+#[cfg(target_os = "linux")]
 use super::readers::{
-    RawProject, SkipReason, is_blocked_path, parse_jetbrains_xml, read_bounded_utf8,
-    read_zed_db_at, try_read_vscode_db,
+    SkipReason, is_blocked_path, parse_jetbrains_xml, read_bounded_utf8, read_zed_db_at,
+    try_read_vscode_db,
 };
 use super::sources::{SourceFamily, SourceSpec};
 

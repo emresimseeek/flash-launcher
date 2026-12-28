@@ -125,6 +125,10 @@ pub fn probe_containment(readable_file: &std::path::Path) -> Result<String, Stri
 mod platform {
     use super::{SandboxLevel, SandboxReport};
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the Linux version of this function can fail"
+    )]
     pub(super) fn apply() -> Result<SandboxReport, String> {
         Ok(SandboxReport {
             level: SandboxLevel::External,

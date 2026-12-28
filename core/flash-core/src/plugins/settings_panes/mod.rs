@@ -373,6 +373,8 @@ mod tests {
         let plugin = SettingsPanesPlugin::new(true);
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
+            use crate::action::Action;
+
             #[cfg(target_os = "macos")]
             let (id, expected) = (
                 "com.apple.BluetoothSettings",
