@@ -484,115 +484,12 @@ jobs:
             security delete-keychain "$KEYCHAIN_PATH" || true
           fi
 
-  # Runs after the macOS job because that job creates the release. Stable only: a pacman version cannot
-  # hold the hyphen of a nightly tag.
+  # Stable only: a pacman version cannot hold the hyphen of a nightly tag.
   arch-x86_64:
     needs: macos-arm64
     if: needs.macos-arm64.outputs.channel == 'stable'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    container:
-      image: archlinux:base-devel@sha256:754e5935939a70ad97ee24578ecab61bd0d04575d9d6ad0a4063bda57c825d36
-    defaults:
-      run:
-        shell: bash
-    env:
-      RELEASE_TAG: ${{ needs.macos-arm64.outputs.tag }}
-    steps:
-      - name: Update the image and install release tools
-        run: |
-          set -euo pipefail
-          # The pinned image ages; new packages need the current keyring first.
-          pacman -Sy --noconfirm --needed archlinux-keyring
-          pacman -Su --noconfirm --needed git github-cli
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.macos-arm64.outputs.full_sha }}
-          persist-credentials: false
-
-      - name: Install package dependencies
-        run: |
-          set -euo pipefail
-          # shellcheck disable=SC1091
-          source packaging/arch/PKGBUILD
-          if [ "v${pkgver}" != "$RELEASE_TAG" ]; then
-            echo "PKGBUILD has version ${pkgver}, the release is ${RELEASE_TAG}" >&2
-            exit 1
-          fi
-          pacman -S --noconfirm --needed "${depends[@]}" "${makedepends[@]}"
-
-      - name: Build the package
-        env:
-          FLASH_CLOUD_ORIGIN: ${{ vars.FLASH_CLOUD_ORIGIN }}
-          FLASH_STORE_ROOT_KEY: ${{ vars.FLASH_STORE_ROOT_KEY }}
-          FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_ID: ${{ vars.FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_ID }}
-          FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_SECRET: ${{ secrets.FLASH_OAUTH_GOOGLE_CALENDAR_CLIENT_SECRET }}
-          FLASH_OAUTH_MICROSOFT_CLIENT_ID: ${{ vars.FLASH_OAUTH_MICROSOFT_CLIENT_ID }}
-          FLASH_OAUTH_NOTION_CLIENT_ID: ${{ vars.FLASH_OAUTH_NOTION_CLIENT_ID }}
-        run: |
-          set -euo pipefail
-          # Without these two the app builds fine but has no account and no store.
-          : "${FLASH_CLOUD_ORIGIN:?is not set}" "${FLASH_STORE_ROOT_KEY:?is not set}"
-          # makepkg refuses to run as root.
-          useradd --create-home builder
-          mkdir -p dist
-          chown -R builder: .
-          export FLASH_SRC_DIR="$PWD" PKGDEST="$PWD/dist" HOME=/home/builder
-          cd packaging/arch
-          runuser -u builder -- makepkg --force
-
-      - name: Install the package and check its libraries
-        run: |
-          set -euo pipefail
-          pacman -U --noconfirm dist/flash-launcher-"${RELEASE_TAG#v}"-*-x86_64.pkg.tar.zst
-          for bin in /usr/bin/flash-linux /usr/lib/flash/flash /usr/lib/flash/flash-box; do
-            libs="$(ldd "$bin")"
-            if grep -q 'not found' <<<"$libs"; then
-              printf '%s\n%s\n' "$bin" "$libs" >&2
-              exit 1
-            fi
-          done
-
-      - name: Add the package to the release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          cd dist
-          # Own checksum file: a rerun of the macOS job replaces SHA256SUMS.txt.
-          sha256sum flash-launcher-"${RELEASE_TAG#v}"-*-x86_64.pkg.tar.zst > SHA256SUMS-linux.txt
-          cat SHA256SUMS-linux.txt
-          gh release upload "$RELEASE_TAG" flash-launcher-"${RELEASE_TAG#v}"-*-x86_64.pkg.tar.zst SHA256SUMS-linux.txt --clobber
-
-      - name: Build the signed pacman repository and install from it
-        env:
-          ARCH_SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
-        run: |
-          set -euo pipefail
-          packaging/arch/build-repo.sh dist/flash-launcher-"${RELEASE_TAG#v}"-*-x86_64.pkg.tar.zst dist/repo
-          pacman -R --noconfirm flash-launcher
-          pacman-key --init
-          pacman-key --add packaging/arch/flash-launcher.asc
-          pacman-key --lsign-key 5D6E78AF18188B4685756B0CF5435B0A7BFC859D
-          printf '\n[flash]\nSigLevel = Required\nServer = file://%s/dist/repo\n' "$PWD" >> /etc/pacman.conf
-          pacman -Sy --noconfirm flash/flash-launcher
-
-      - name: Publish the pacman repository
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TARGET_SHA: ${{ needs.macos-arm64.outputs.full_sha }}
-        run: |
-          set -euo pipefail
-          cd dist/repo
-          # One fixed release holds the repository, so its address never changes. It is never the
-          # latest release and not a pre-release: the update checks of the apps must not see it.
-          if ! gh release view arch >/dev/null 2>&1; then
-            gh release create arch --latest=false --target "$TARGET_SHA" --title "Arch Linux repository" \
-              --notes "Package files for pacman. See the download section of the README for the setup."
-          fi
-          # The database goes last: it must never name a package that is not there yet.
-          gh release upload arch ./*.pkg.tar.zst ./*.pkg.tar.zst.sig --clobber
-          gh release upload arch flash.files flash.files.sig flash.db.sig flash.db --clobber
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      tag: ${{ needs.macos-arm64.outputs.tag }}
+      sha: ${{ needs.macos-arm64.outputs.full_sha }}
+    secrets: inherit
