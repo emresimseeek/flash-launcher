@@ -315,7 +315,7 @@ pub(crate) const OPEN: [ActionSpec; 1] = [ActionSpec::Fixed(RowAction::activate(
 ))];
 
 #[cfg_attr(
-    all(target_os = "windows", not(test)),
+    all(not(target_os = "macos"), not(test)),
     expect(
         dead_code,
         reason = "the macOS entry is only read on macOS and by the table tests"
@@ -350,6 +350,48 @@ pub(crate) const AFTER_REVEAL: [ActionSpec; 5] = [
     ActionSpec::Fixed(COPY_NAME),
 ];
 
+const MAC_QUIT_APP: ActionSpec = ActionSpec::Fixed(
+    RowAction::other(
+        RowActionKind::QuitApp,
+        Some(Shortcut::control(
+            ShortcutKey::Letter(b'Q'),
+            SHORTCUT_MOD_SHIFT,
+        )),
+        "Quit Application",
+    )
+    .with_flags(ROW_ACTION_FLAG_WHILE_RUNNING),
+);
+const MAC_HIDE_APP: ActionSpec = ActionSpec::Fixed(
+    RowAction::other(
+        RowActionKind::HideApp,
+        Some(Shortcut::control(
+            ShortcutKey::Letter(b'H'),
+            SHORTCUT_MOD_PRIMARY,
+        )),
+        "Hide Application",
+    )
+    .with_flags(ROW_ACTION_FLAG_WHILE_RUNNING),
+);
+const MAC_RESTART_APP: ActionSpec = ActionSpec::Fixed(
+    RowAction::other(
+        RowActionKind::RestartApp,
+        Some(Shortcut::primary(ShortcutKey::Letter(b'R'), 0)),
+        "Restart Application",
+    )
+    .with_flags(ROW_ACTION_FLAG_WHILE_RUNNING),
+);
+const MAC_FORCE_QUIT_APP: ActionSpec = ActionSpec::Fixed(
+    RowAction::other(
+        RowActionKind::ForceQuitApp,
+        Some(Shortcut::control(
+            ShortcutKey::Letter(b'Q'),
+            SHORTCUT_MOD_SHIFT | SHORTCUT_MOD_ALT,
+        )),
+        "Force Quit Application",
+    )
+    .with_flags(ROW_ACTION_FLAG_WHILE_RUNNING | ROW_ACTION_FLAG_DESTRUCTIVE),
+);
+
 #[cfg_attr(
     all(target_os = "windows", not(test)),
     expect(
@@ -358,47 +400,10 @@ pub(crate) const AFTER_REVEAL: [ActionSpec; 5] = [
     )
 )]
 pub(crate) const MAC_RUNNING: [ActionSpec; 4] = [
-    ActionSpec::Fixed(
-        RowAction::other(
-            RowActionKind::QuitApp,
-            Some(Shortcut::control(
-                ShortcutKey::Letter(b'Q'),
-                SHORTCUT_MOD_SHIFT,
-            )),
-            "Quit Application",
-        )
-        .with_flags(ROW_ACTION_FLAG_WHILE_RUNNING),
-    ),
-    ActionSpec::Fixed(
-        RowAction::other(
-            RowActionKind::HideApp,
-            Some(Shortcut::control(
-                ShortcutKey::Letter(b'H'),
-                SHORTCUT_MOD_PRIMARY,
-            )),
-            "Hide Application",
-        )
-        .with_flags(ROW_ACTION_FLAG_WHILE_RUNNING),
-    ),
-    ActionSpec::Fixed(
-        RowAction::other(
-            RowActionKind::RestartApp,
-            Some(Shortcut::primary(ShortcutKey::Letter(b'R'), 0)),
-            "Restart Application",
-        )
-        .with_flags(ROW_ACTION_FLAG_WHILE_RUNNING),
-    ),
-    ActionSpec::Fixed(
-        RowAction::other(
-            RowActionKind::ForceQuitApp,
-            Some(Shortcut::control(
-                ShortcutKey::Letter(b'Q'),
-                SHORTCUT_MOD_SHIFT | SHORTCUT_MOD_ALT,
-            )),
-            "Force Quit Application",
-        )
-        .with_flags(ROW_ACTION_FLAG_WHILE_RUNNING | ROW_ACTION_FLAG_DESTRUCTIVE),
-    ),
+    MAC_QUIT_APP,
+    MAC_HIDE_APP,
+    MAC_RESTART_APP,
+    MAC_FORCE_QUIT_APP,
 ];
 
 #[cfg_attr(
@@ -541,7 +546,7 @@ pub(crate) struct AppTables<'a> {
 }
 
 #[cfg_attr(
-    all(target_os = "windows", not(test)),
+    all(not(target_os = "macos"), not(test)),
     expect(
         dead_code,
         reason = "the macOS tables are only read on macOS and by the table tests"
@@ -572,10 +577,51 @@ pub(crate) const WINDOWS_TABLES: AppTables<'static> = AppTables {
     tail_extended: &WINDOWS_UNINSTALL,
 };
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+// HideApp is omitted on Linux: Wayland has no standard hide/unhide protocol.
+const LINUX_RUNNING: [ActionSpec; 3] = [MAC_QUIT_APP, MAC_RESTART_APP, MAC_FORCE_QUIT_APP];
+
+#[cfg(target_os = "linux")]
+const LINUX_REVEAL: [ActionSpec; 1] = [ActionSpec::Fixed(RowAction::activate(
+    Pick::Alternate,
+    PRIMARY_ENTER,
+    "Show in File Manager",
+    "Show in File Manager",
+))];
+
+// UninstallApp is omitted on Linux: apps are managed by distro package managers or Flatpak, and
+// trashing a `.desktop` file does not uninstall the underlying package.
+#[cfg(target_os = "linux")]
+const LINUX_FILE_EXTRA: [ActionSpec; 1] = [ActionSpec::Fixed(RowAction::other(
+    RowActionKind::CopyAppPath,
+    Some(Shortcut::primary(
+        ShortcutKey::Letter(b'C'),
+        SHORTCUT_MOD_ALT,
+    )),
+    "Copy Path",
+))];
+
+#[cfg(target_os = "linux")]
+const LINUX_TABLES: AppTables<'static> = AppTables {
+    reveal: &LINUX_REVEAL,
+    after_reveal_extended: &LINUX_RUNNING,
+    after_common_extended: &MAC_COPY_BUNDLE_ID,
+    file_extra: &LINUX_FILE_EXTRA,
+    show_info: &[],
+    tail_extended: &[],
+};
+
+#[cfg(target_os = "macos")]
 const TABLES: &AppTables<'static> = &MAC_TABLES;
+#[cfg(target_os = "linux")]
+const TABLES: &AppTables<'static> = &LINUX_TABLES;
 #[cfg(target_os = "windows")]
 const TABLES: &AppTables<'static> = &WINDOWS_TABLES;
+
+#[cfg(test)]
+pub(crate) fn os_tables() -> &'static AppTables<'static> {
+    TABLES
+}
 
 /// The list of an app row, given whether the app has a file to reveal, whether extended app
 /// actions are enabled, and whether Show Info is enabled.

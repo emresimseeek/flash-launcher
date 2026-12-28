@@ -23,24 +23,28 @@ use crate::test_support::block::Row;
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::wait::{barrier, notice_barrier, wait_for};
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
 const SEARCH_TITLE: &str = "Search Apple Notes";
 #[cfg(target_os = "windows")]
 const SEARCH_TITLE: &str = "Search OneNote";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const SEARCH_TITLE: &str = "Search Notes";
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
 const CREATE_TITLE: &str = "Create Apple Note";
-#[cfg(target_os = "windows")]
+#[cfg(not(target_os = "macos"))]
 const CREATE_TITLE: &str = "Create Note";
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
 const SEARCH_QUERY: &str = "apple notes";
 #[cfg(target_os = "windows")]
 const SEARCH_QUERY: &str = "onenote";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const SEARCH_QUERY: &str = "notes";
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
 const CREATE_PREFIX: &str = "Create Apple Note \u{201C}";
-#[cfg(target_os = "windows")]
+#[cfg(not(target_os = "macos"))]
 const CREATE_PREFIX: &str = "Create Note \u{201C}";
 
 const TODAY: i32 = 20_500;
@@ -157,10 +161,12 @@ fn app_notes_need_their_bits_and_switch() {
         "false"
     );
     let (q_off, b_off, root_off) = search_scope(&off_switch, &rx_off, Scope::Root, SEARCH_QUERY);
-    let off_idx = root_off
-        .iter()
-        .position(|r| r.title == SEARCH_TITLE)
-        .expect("discoverable Search Notes command while switch is off");
+    let off_idx = root_off.iter().position(|r| r.title == SEARCH_TITLE);
+    if cfg!(target_os = "linux") {
+        assert!(off_idx.is_none());
+        return;
+    }
+    let off_idx = off_idx.expect("discoverable Search Notes command while switch is off");
     assert_eq!(
         off_switch
             .activate(q_off, b_off, u32::try_from(off_idx).unwrap(), Pick::Primary)
@@ -220,6 +226,10 @@ fn the_windows_create_row_needs_its_bit() {
     let (core, rx, _dir) = start_core("search-only", true, false, true);
 
     let (_, _, root_search) = search_scope(&core, &rx, Scope::Root, SEARCH_QUERY);
+    if cfg!(target_os = "linux") {
+        assert!(!root_search.iter().any(|r| r.title == SEARCH_TITLE));
+        return;
+    }
     assert!(root_search.iter().any(|r| r.title == SEARCH_TITLE));
     let (_, _, root_create) = search_scope(&core, &rx, Scope::Root, "create");
     assert!(!root_create.iter().any(|r| r.title == CREATE_TITLE));
@@ -646,10 +656,12 @@ fn create_note_fallback_joins_after_quicklinks_only_when_present_and_activates()
         .iter()
         .position(|k| k == &format!("quicklinks:{ql_id}"))
         .expect("quicklink present");
-    let note_pos = list
-        .iter()
-        .position(|k| k == ADD_APP_NOTE)
-        .expect("app_notes.create fallback present");
+    let note_pos = list.iter().position(|k| k == ADD_APP_NOTE);
+    if cfg!(target_os = "linux") {
+        assert!(note_pos.is_none());
+        return;
+    }
+    let note_pos = note_pos.expect("app_notes.create fallback present");
     assert!(note_pos > ql_pos);
 
     let (q, b, rows) = search_scope(&core, &rx, Scope::Root, "zzqxnotes99");

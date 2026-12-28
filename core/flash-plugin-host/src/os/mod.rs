@@ -3,8 +3,12 @@
 //! - macOS: `F_SETNOSIGPIPE` on each pipe Flash writes (Flash is a static library inside an app
 //!   whose SIGPIPE is at its default, so a write to a dead plugin would kill Flash), and the
 //!   process-group kill.
-//! - other unix (the Linux gate): the group kill only; Linux has no `F_SETNOSIGPIPE`, and every
-//!   Rust binary already ignores SIGPIPE.
+//! - Linux: process-group kill, plus ensuring `SIGPIPE` is ignored rather than left at `SIG_DFL`
+//!   (Linux pipes have no `F_SETNOSIGPIPE`). The `flash-box` helper confines itself at startup
+//!   before reading untrusted input or spawning threads (`PR_SET_NO_NEW_PRIVS`, `PR_SET_DUMPABLE=0`,
+//!   `RLIMIT_CORE=0`, bounded `RLIMIT_NOFILE`, Landlock up to the kernel's newest supported ABI,
+//!   and a seccomp-bpf deny list with `clone3 -> ENOSYS` fallback), and reports its active level
+//!   to the host on stderr (`flash-box-sandbox:`).
 //! - Windows: a Job Object with kill-on-close per process, assigned while the process is suspended;
 //!   the box helper's job also caps its processes, its committed memory and its UI access.
 

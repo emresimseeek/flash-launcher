@@ -140,6 +140,14 @@ fn buffer_state_dedup_missing_and_protected_guards() {
     assert!(is_protected_system_path(Path::new("/System/Library")));
     assert!(is_protected_system_path(Path::new("/usr")));
     assert!(is_protected_system_path(Path::new("/Users")));
+    if cfg!(target_os = "linux") {
+        for system in ["/home", "/boot", "/lib64/libc.so.6", "/run/user"] {
+            assert!(is_protected_system_path(Path::new(system)), "{system}");
+        }
+        for user in ["/home/ada/notes.txt", "/run/media/ada/disk/a.txt"] {
+            assert!(!is_protected_system_path(Path::new(user)), "{user}");
+        }
+    }
     assert_eq!(state.add_path(Path::new("/")), BufferAddOutcome::Protected);
     assert_eq!(state.len(), 1);
 

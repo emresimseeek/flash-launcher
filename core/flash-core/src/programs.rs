@@ -11,6 +11,10 @@ pub const MESSAGE_CHARS: usize = 200;
 /// Fallback login shell on macOS when `$SHELL` is missing, relative, or not in `/etc/shells`.
 pub const DEFAULT_MACOS_SHELL: &str = "/bin/zsh";
 
+/// Fallback shells on Linux when `$SHELL` is missing, relative, or not in `/etc/shells`.
+#[cfg(target_os = "linux")]
+pub const LINUX_FALLBACK_SHELLS: [&str; 2] = ["/bin/bash", "/bin/sh"];
+
 /// Standard `/etc/shells` path on Unix.
 pub const ETC_SHELLS_PATH: &str = "/etc/shells";
 
@@ -151,7 +155,23 @@ pub fn default_shell_program() -> PathBuf {
         let sr = std::env::var_os("SystemRoot").map(PathBuf::from);
         resolve_windows_shell(pf.as_deref(), sr.as_deref())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        let env_shell = std::env::var("SHELL").ok();
+        let etc_shells = Path::new(ETC_SHELLS_PATH);
+        let resolved = resolve_login_shell(env_shell.as_deref(), etc_shells);
+        if resolved.is_file() {
+            return resolved;
+        }
+        for fallback in LINUX_FALLBACK_SHELLS {
+            let p = PathBuf::from(fallback);
+            if p.is_file() {
+                return p;
+            }
+        }
+        PathBuf::from("/bin/sh")
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let env_shell = std::env::var("SHELL").ok();
         resolve_login_shell(env_shell.as_deref(), Path::new(ETC_SHELLS_PATH))

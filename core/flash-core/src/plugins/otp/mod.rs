@@ -342,12 +342,21 @@ impl OtpView {
         match OtpUri::parse(trimmed) {
             Ok(uri) => {
                 let title = format!("Add 2FA Account: {}", uri.display_name());
-                let subtitle = format!(
-                    "Save secret to OS keychain ({} digits, {}s, {})",
-                    uri.digits,
-                    uri.period,
-                    uri.algorithm.as_str()
-                );
+                let subtitle = if cfg!(target_os = "linux") {
+                    format!(
+                        "Save secret to OS keyring ({} digits, {}s, {})",
+                        uri.digits,
+                        uri.period,
+                        uri.algorithm.as_str()
+                    )
+                } else {
+                    format!(
+                        "Save secret to OS keychain ({} digits, {}s, {})",
+                        uri.digits,
+                        uri.period,
+                        uri.algorithm.as_str()
+                    )
+                };
                 if let Ok(mut eph) = self.ephemeral.lock() {
                     eph.pending_uri = Some(uri);
                 }
@@ -479,7 +488,12 @@ impl OtpView {
                     format_code_display(&totp.code),
                     totp.remaining_secs
                 ),
-                Err(_) => "Keychain locked".to_owned(),
+                Err(_) => if cfg!(target_os = "linux") {
+                    "Keyring locked"
+                } else {
+                    "Keychain locked"
+                }
+                .to_owned(),
             };
             rows.push(OtpRowData {
                 kind: RecordKind::PasswordItem,

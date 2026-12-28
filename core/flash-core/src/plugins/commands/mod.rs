@@ -236,9 +236,74 @@ pub(crate) const WHATS_NEW: &str = "flash.whats_new";
 /// The stable id of the settings row, shown alone in the empty window on a cold start.
 pub(crate) const SETTINGS: &str = "flash.settings";
 
+#[cfg(target_os = "linux")]
+fn is_linux_command(stable_id: &str) -> bool {
+    !matches!(
+        stable_id,
+        "contacts.search"
+            | "reminders.search"
+            | "reminders.add"
+            | "app_notes.search"
+            | "app_notes.create"
+            | "system.unhide_all_apps"
+            | "system.show_desktop"
+            | "system.toggle_hidden_files"
+            // ShortcutCheatsheetPlugin consumes the macOS AX menu-bar feed (menu_items), which
+            // has no universal Wayland/Linux equivalent.
+            | "navigation.shortcut_cheatsheet"
+            // On Linux, only `.desktop` files identify installed apps, so CLI tools, keyrings,
+            // gnupg, containers, and runtime folders have no reliable owner and appear as bogus
+            // leftovers.
+            | "files.app_leftovers"
+            // The compositor and its bar own these surfaces on Linux.
+            | "tool.menubar_organizer"
+            | "tool.focus_dim"
+            | "tool.snap_zones"
+            | "tool.flash_top_bar"
+            | "tool.flash_dock"
+            | "tool.flash_island"
+            // Needs global access to all key presses, which is not enabled on Linux yet.
+            | "tool.key_visualizer"
+            // Needs global Space interception and focus inspection inside another app's file
+            // list, neither of which Wayland/Hyprland exposes.
+            | "tool.space_quick_look"
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn adapt_for_linux(mut command: Command) -> Command {
+    match command.stable_id {
+        "files.selection" => {
+            command.title = "File Manager Selection";
+            command.list_title = "File Manager Selection";
+        }
+        "tool.menubar_monitor" => {
+            command.title = "Tray System Monitor";
+            command.list_title = "Tray System Monitor";
+        }
+        _ => {}
+    }
+    command
+}
+
 /// This system's commands, in table order.
 pub(crate) fn commands() -> &'static [Command] {
-    COMMANDS
+    #[cfg(target_os = "linux")]
+    {
+        static LINUX: OnceLock<Vec<Command>> = OnceLock::new();
+        LINUX.get_or_init(|| {
+            COMMANDS
+                .iter()
+                .copied()
+                .filter(|c| is_linux_command(c.stable_id))
+                .map(adapt_for_linux)
+                .collect()
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        COMMANDS
+    }
 }
 
 // A command outside the table: the verb every system command has, and no action of its own.
@@ -329,7 +394,7 @@ impl CommandsView {
         calendar: Option<Arc<CalendarService>>,
         switches: IntegrationSwitches,
     ) -> CommandsView {
-        let enabled: Vec<Command> = COMMANDS
+        let enabled: Vec<Command> = commands()
             .iter()
             .copied()
             .filter(|c| groups.allows(c.group, presence))

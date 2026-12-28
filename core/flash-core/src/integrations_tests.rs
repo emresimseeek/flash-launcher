@@ -10,7 +10,7 @@ use crate::action::Action;
 use crate::clock::CoreClock;
 use crate::core::{Core, CoreConfig};
 use crate::error::{Error, ErrorKind};
-use crate::plugins::terminals::{MAC_TERMINALS, WINDOWS_TERMINALS};
+use crate::plugins::terminals::{LINUX_TERMINALS, MAC_TERMINALS, WINDOWS_TERMINALS};
 use crate::search::SearchRequest;
 use crate::test_support::block::Row;
 use crate::test_support::events::{Got, channel_sink};
@@ -263,6 +263,8 @@ fn terminal_open_action_refuses_a_control_character_in_the_folder() {
     });
     let default_terminal = if cfg!(windows) {
         &WINDOWS_TERMINALS[0]
+    } else if cfg!(target_os = "linux") {
+        &LINUX_TERMINALS[0]
     } else {
         &MAC_TERMINALS[0]
     };
@@ -282,6 +284,98 @@ fn terminal_open_action_refuses_a_control_character_in_the_folder() {
     }
 }
 
+#[cfg(target_os = "linux")]
+struct CannedPacmanRunner {
+    sl: &'static [u8],
+    qm: &'static [u8],
+    q: &'static [u8],
+    qu: &'static [u8],
+}
+
+#[cfg(target_os = "linux")]
+impl crate::program_runs::ProgramRunner for CannedPacmanRunner {
+    fn execute(
+        &self,
+        spec: &flash_plugin_host::RunSpec,
+        stop: &flash_plugin_host::RunStop,
+    ) -> flash_plugin_host::RunResult {
+        if stop.is_stopped() {
+            return flash_plugin_host::RunResult::empty(flash_plugin_host::RunOutcome::Cancelled);
+        }
+        match spec.purpose {
+            "pacman_sl" => flash_plugin_host::RunResult::plain(
+                flash_plugin_host::RunOutcome::Exited(0),
+                self.sl.to_vec(),
+            ),
+            "pacman_qm" => flash_plugin_host::RunResult::plain(
+                flash_plugin_host::RunOutcome::Exited(0),
+                self.qm.to_vec(),
+            ),
+            "pacman_q" => flash_plugin_host::RunResult::plain(
+                flash_plugin_host::RunOutcome::Exited(0),
+                self.q.to_vec(),
+            ),
+            "pacman_qu" => flash_plugin_host::RunResult::plain(
+                flash_plugin_host::RunOutcome::Exited(0),
+                self.qu.to_vec(),
+            ),
+            _ => flash_plugin_host::RunResult::empty(flash_plugin_host::RunOutcome::Exited(1)),
+        }
+    }
+}
+
+fn install_fake_packages(
+    core: &Core,
+    sl: &'static [u8],
+    q: &'static [u8],
+    qu: &'static [u8],
+    brew_json: &[u8],
+) {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = brew_json;
+        core.test_set_packages_fake_json(br"{}").unwrap();
+        core.test_set_program_runner(Arc::new(CannedPacmanRunner { sl, qm: b"", q, qu }))
+            .unwrap();
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (sl, q, qu);
+        core.test_set_packages_fake_json(brew_json).unwrap();
+    }
+}
+
+fn assert_ripgrep_install_action(core: &Core, rx: &Receiver<Got>, install_action: Action) {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = (core, rx);
+        let Action::OpenTerminal(payload) = install_action else {
+            panic!("expected OpenTerminal on Linux, got {install_action:?}");
+        };
+        assert!(
+            payload.contains("ripgrep") && payload.contains("-S"),
+            "got: {payload}"
+        );
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let Action::RunProgram(op_key) = install_action else {
+            panic!("expected RunProgram, got {install_action:?}");
+        };
+        assert!(op_key.starts_with("packages:op."));
+
+        let run_id = core.run_program(&op_key).unwrap();
+        let done = wait_program_done(rx, run_id);
+        assert_eq!(done.outcome, ProgramOutcome::Exited);
+        assert_eq!(done.exit_code, 0);
+        assert!(
+            done.message.contains("Installed ripgrep"),
+            "got: {}",
+            done.message
+        );
+    }
+}
+
 #[test]
 fn packages_off_by_default_loads_in_scope_and_installs() {
     let (_dir, core, rx) = start_core("packages-flow", |cfg| {
@@ -290,27 +384,46 @@ fn packages_off_by_default_loads_in_scope_and_installs() {
     });
 
     // Off by default: no root rows.
-    let off_root = search_in(&core, &rx, Scope::Root, "homebrew");
+    let off_root = search_in(
+        &core,
+        &rx,
+        Scope::Root,
+        if cfg!(target_os = "linux") {
+            "pacman"
+        } else {
+            "homebrew"
+        },
+    );
     assert!(off_root.rows.iter().all(|r| r.plugin != PluginId::PACKAGES));
 
-    // Install fake payload and enable Homebrew.
-    let fake_json = r#"{
+    // Install fake payload and enable packages.
+    let fake_json = br#"{
         "formulae": "ripgrep\nfd\nbat\n",
         "casks": "firefox\n",
         "installed": "{\"formulae\":[{\"name\":\"bat\",\"full_name\":\"bat\",\"desc\":\"Clone of cat\",\"installed\":[{\"version\":\"0.24.0\"}]}],\"casks\":[]}",
         "outdated": "{\"formulae\":[{\"name\":\"bat\",\"installed_versions\":[\"0.24.0\"],\"current_version\":\"0.25.0\"}],\"casks\":[]}"
     }"#;
-    core.test_set_packages_fake_json(fake_json.as_bytes())
-        .unwrap();
+    install_fake_packages(
+        &core,
+        b"extra ripgrep 14.1.0-1\nextra fd 10.2.0-1\nextra bat 0.24.0-1 [installed]\n",
+        b"bat 0.24.0-1\n",
+        b"bat 0.24.0-1 -> 0.25.0-1\n",
+        fake_json,
+    );
     core.setting_set("packages.enabled", "true").unwrap();
 
-    // Root now lists Search Homebrew.
-    let on_root = search_in(&core, &rx, Scope::Root, "Search Homebrew");
+    // Root now lists the packages search row.
+    let root_title = if cfg!(target_os = "linux") {
+        "Search Packages"
+    } else {
+        "Search Homebrew"
+    };
+    let on_root = search_in(&core, &rx, Scope::Root, root_title);
     let idx = on_root
         .rows
         .iter()
-        .position(|r| r.plugin == PluginId::PACKAGES && r.title == "Search Homebrew")
-        .expect("Search Homebrew root row");
+        .position(|r| r.plugin == PluginId::PACKAGES && r.title == root_title)
+        .expect("packages search root row");
     let show = core
         .activate(
             on_root.query_no,
@@ -340,7 +453,7 @@ fn packages_off_by_default_loads_in_scope_and_installs() {
         std::thread::sleep(Duration::from_millis(20));
     }
 
-    // Search for uninstalled formula `ripgrep` and activate -> RunProgram.
+    // Search for uninstalled package `ripgrep` and activate.
     let rg_block = search_in(&core, &rx, Scope::Packages, "ripgrep");
     let rg_idx = rg_block
         .rows
@@ -356,22 +469,9 @@ fn packages_off_by_default_loads_in_scope_and_installs() {
             Pick::Primary,
         )
         .unwrap();
-    let Action::RunProgram(op_key) = install_action else {
-        panic!("expected RunProgram, got {install_action:?}");
-    };
-    assert!(op_key.starts_with("packages:op."));
+    assert_ripgrep_install_action(&core, &rx, install_action);
 
-    let run_id = core.run_program(&op_key).unwrap();
-    let done = wait_program_done(&rx, run_id);
-    assert_eq!(done.outcome, ProgramOutcome::Exited);
-    assert_eq!(done.exit_code, 0);
-    assert!(
-        done.message.contains("Installed ripgrep"),
-        "got: {}",
-        done.message
-    );
-
-    // Hotkey on a package row is refused; hotkey on Search Homebrew is allowed.
+    // Hotkey on a package row is refused; hotkey on the root search row is allowed.
     let bad_hk = core
         .hotkey_set("packages:brew.formula.ripgrep", "cmd+shift+KeyP")
         .unwrap_err();
@@ -388,14 +488,19 @@ fn installed_packages_win_search_ties_over_uninstalled() {
     let (_dir, core, rx) = start_core("packages-ties", |cfg| {
         cfg.packages = true;
     });
-    let fake_json = r#"{
+    let fake_json = br#"{
         "formulae": "foo-a\nfoo-b\n",
         "casks": "",
         "installed": "{\"formulae\":[{\"name\":\"foo-b\",\"full_name\":\"foo-b\",\"desc\":\"Installed one\",\"installed\":[{\"version\":\"1.0.0\"}]}],\"casks\":[]}",
         "outdated": "{\"formulae\":[],\"casks\":[]}"
     }"#;
-    core.test_set_packages_fake_json(fake_json.as_bytes())
-        .unwrap();
+    install_fake_packages(
+        &core,
+        b"extra foo-a 1.0.0-1\nextra foo-b 1.0.0-1 [installed]\n",
+        b"foo-b 1.0.0-1\n",
+        b"",
+        fake_json,
+    );
     core.setting_set("packages.enabled", "true").unwrap();
     core.scope_shown(Scope::Packages).unwrap();
 
@@ -492,7 +597,12 @@ impl crate::program_runs::ProgramRunner for BlockingRunner {
                 .to_vec(),
             );
         }
-        if spec.purpose == "brew_formulae" {
+        let first_purpose = if cfg!(target_os = "linux") {
+            "pacman_sl"
+        } else {
+            "brew_formulae"
+        };
+        if spec.purpose == first_purpose {
             let deadline = Instant::now() + Duration::from_secs(3);
             while !stop.is_stopped() && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(10));
@@ -504,9 +614,14 @@ impl crate::program_runs::ProgramRunner for BlockingRunner {
             if let Some(rx) = self.gate_rx.lock().unwrap().take() {
                 let _ = rx.recv_timeout(Duration::from_secs(3));
             }
+            let out = if cfg!(target_os = "linux") {
+                b"extra ripgrep 14.1.0-1\n".as_slice()
+            } else {
+                b"ripgrep\n".as_slice()
+            };
             return flash_plugin_host::RunResult::plain(
                 flash_plugin_host::RunOutcome::Exited(0),
-                b"ripgrep\n".to_vec(),
+                out.to_vec(),
             );
         }
         // Hold concurrent program slots until cancelled or timed out.
@@ -537,12 +652,17 @@ fn leaving_packages_scope_cancels_inflight_load_and_does_not_repopulate_ram() {
     core.test_set_program_runner(runner).unwrap();
     core.setting_set("packages.enabled", "true").unwrap();
 
-    // Enter Scope::Packages -> wait until load chain enters `brew_formulae`.
+    // Enter Scope::Packages -> wait until load chain enters the first catalog command.
+    let expected_purpose = if cfg!(target_os = "linux") {
+        "pacman_sl"
+    } else {
+        "brew_formulae"
+    };
     core.scope_shown(Scope::Packages).unwrap();
     let purpose = entered_rx
         .recv_timeout(Duration::from_secs(3))
-        .expect("load chain entered brew_formulae");
-    assert_eq!(purpose, "brew_formulae");
+        .expect("load chain entered first catalog command");
+    assert_eq!(purpose, expected_purpose);
 
     // Leave Scope::Packages while load is in flight.
     core.scope_shown(Scope::Root).unwrap();

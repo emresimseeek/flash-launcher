@@ -1,6 +1,6 @@
 use super::open_windows::{
     MAX_OPEN_WINDOWS, OpenWindowRecord, OpenWindowsPlugin, format_window_subtitle,
-    push_window_actions,
+    push_linux_window_actions, push_window_actions,
 };
 use crate::abi::{
     OPEN_WINDOW_FLAG_APP_HIDDEN, OPEN_WINDOW_FLAG_CAN_CLOSE, OPEN_WINDOW_FLAG_CAN_FULL_SCREEN,
@@ -540,4 +540,37 @@ fn window_rows_never_learn() {
         core.pin_set("open_windows:w1", 0),
         Err(Error::InvalidArgument { .. })
     ));
+}
+
+#[test]
+fn entries_follow_the_flags_linux() {
+    let all_linux = OPEN_WINDOW_FLAG_CAN_MINIMIZE
+        | OPEN_WINDOW_FLAG_CAN_MAXIMIZE
+        | OPEN_WINDOW_FLAG_CAN_FULL_SCREEN
+        | OPEN_WINDOW_FLAG_CAN_CLOSE
+        | OPEN_WINDOW_FLAG_CAN_HIDE_APP;
+    let mut out = ActionsOut::new(RowPlace::Search, false);
+    push_linux_window_actions(all_linux, &mut out);
+    let titles: Vec<_> = out
+        .finish()
+        .into_iter()
+        .map(|a| a.title.into_owned())
+        .collect();
+    assert_eq!(
+        titles,
+        vec![
+            "Switch to Window",
+            "Enter Full Screen",
+            "Maximize Window",
+            "Close Window",
+        ]
+    );
+    let mut fs_out = ActionsOut::new(RowPlace::Search, false);
+    push_linux_window_actions(all_linux | OPEN_WINDOW_FLAG_FULL_SCREEN, &mut fs_out);
+    let fs_titles: Vec<_> = fs_out
+        .finish()
+        .into_iter()
+        .map(|a| a.title.into_owned())
+        .collect();
+    assert_eq!(fs_titles[1], "Exit Full Screen");
 }

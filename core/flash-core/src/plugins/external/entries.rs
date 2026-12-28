@@ -19,8 +19,8 @@ use crate::clock::CoreClock;
 use crate::error::Error;
 use crate::plugin::{Plugin, PluginEvent, PluginView, Reply, Row, RowInput, RowScratch};
 use crate::row_actions::{
-    ADD_ALIAS, ActionSpec, ActionsOut, ENTER, RowAction, RowActionKind, RowPlace, SET_HOTKEY,
-    Shortcut, ShortcutKey, shortcuts_of,
+    ADD_ALIAS, ActionSpec, ActionsOut, ENTER, RowAction, RowPlace, SET_HOTKEY, Shortcut,
+    ShortcutKey, shortcuts_of,
 };
 use crate::settings::Schema;
 
@@ -32,8 +32,9 @@ const SET_UP: RowAction =
     RowAction::activate(Pick::Primary, ENTER, "Set Up Plugin", "Set Up Plugin");
 const REVIEW_CHANGES: RowAction =
     RowAction::activate(Pick::Primary, ENTER, "Review Changes", "Review Changes");
+#[cfg(not(target_os = "linux"))]
 const CONFIGURE_PLUGIN: RowAction = RowAction {
-    kind: RowActionKind::ConfigurePlugin,
+    kind: crate::row_actions::RowActionKind::ConfigurePlugin,
     pick: Pick::Primary,
     shortcut: None,
     flags: 0,
@@ -43,30 +44,59 @@ const CONFIGURE_PLUGIN: RowAction = RowAction {
     footer_with_app: "",
     extra: None,
 };
+// ConfigurePlugin is omitted on Linux until external plugins exist on Linux.
+#[cfg(not(target_os = "linux"))]
 const ENTRY_TABLE: [ActionSpec; 4] = [
     ActionSpec::Fixed(OPEN),
     ActionSpec::Fixed(CONFIGURE_PLUGIN),
     ActionSpec::Fixed(ADD_ALIAS),
     ActionSpec::Fixed(SET_HOTKEY),
 ];
+#[cfg(target_os = "linux")]
+const ENTRY_TABLE: [ActionSpec; 3] = [
+    ActionSpec::Fixed(OPEN),
+    ActionSpec::Fixed(ADD_ALIAS),
+    ActionSpec::Fixed(SET_HOTKEY),
+];
+#[cfg(not(target_os = "linux"))]
 const SETUP_ENTRY_TABLE: [ActionSpec; 4] = [
     ActionSpec::Fixed(SET_UP),
     ActionSpec::Fixed(CONFIGURE_PLUGIN),
     ActionSpec::Fixed(ADD_ALIAS),
     ActionSpec::Fixed(SET_HOTKEY),
 ];
+#[cfg(target_os = "linux")]
+const SETUP_ENTRY_TABLE: [ActionSpec; 3] = [
+    ActionSpec::Fixed(SET_UP),
+    ActionSpec::Fixed(ADD_ALIAS),
+    ActionSpec::Fixed(SET_HOTKEY),
+];
+#[cfg(not(target_os = "linux"))]
 const CHANGED_ENTRY_TABLE: [ActionSpec; 4] = [
     ActionSpec::Fixed(REVIEW_CHANGES),
     ActionSpec::Fixed(CONFIGURE_PLUGIN),
     ActionSpec::Fixed(ADD_ALIAS),
     ActionSpec::Fixed(SET_HOTKEY),
 ];
+#[cfg(target_os = "linux")]
+const CHANGED_ENTRY_TABLE: [ActionSpec; 3] = [
+    ActionSpec::Fixed(REVIEW_CHANGES),
+    ActionSpec::Fixed(ADD_ALIAS),
+    ActionSpec::Fixed(SET_HOTKEY),
+];
 
 const RUN_COMMAND: RowAction =
     RowAction::activate(Pick::Primary, ENTER, "Run Command", "Run Command");
+#[cfg(not(target_os = "linux"))]
 const NO_VIEW_ENTRY_TABLE: [ActionSpec; 4] = [
     ActionSpec::Fixed(RUN_COMMAND),
     ActionSpec::Fixed(CONFIGURE_PLUGIN),
+    ActionSpec::Fixed(ADD_ALIAS),
+    ActionSpec::Fixed(SET_HOTKEY),
+];
+#[cfg(target_os = "linux")]
+const NO_VIEW_ENTRY_TABLE: [ActionSpec; 3] = [
+    ActionSpec::Fixed(RUN_COMMAND),
     ActionSpec::Fixed(ADD_ALIAS),
     ActionSpec::Fixed(SET_HOTKEY),
 ];

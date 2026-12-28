@@ -60,7 +60,7 @@ const LOADING_STABLE_ID: &str = "__loading__";
 const ACCESS_STABLE_ID: &str = "access";
 
 #[cfg_attr(
-    all(not(target_os = "macos"), not(test)),
+    all(target_os = "windows", not(test)),
     expect(
         dead_code,
         reason = "macOS row-action table is swept by cross-OS tests"
@@ -97,7 +97,7 @@ pub(crate) const MAC_NOTE_ACTIONS: [ActionSpec; 6] = [
 ];
 
 #[cfg_attr(
-    all(target_os = "macos", not(test)),
+    all(not(target_os = "windows"), not(test)),
     expect(
         dead_code,
         reason = "Windows row-action table is swept by cross-OS tests"
@@ -122,7 +122,7 @@ pub(crate) const WINDOWS_NOTE_ACTIONS: [ActionSpec; 5] = [
 ];
 
 #[cfg_attr(
-    all(not(target_os = "macos"), not(test)),
+    all(target_os = "windows", not(test)),
     expect(
         dead_code,
         reason = "macOS row-action table is swept by cross-OS tests"
@@ -153,7 +153,7 @@ pub(crate) const MAC_VAULT_ACTIONS: [ActionSpec; 4] = [
 ];
 
 #[cfg_attr(
-    all(target_os = "macos", not(test)),
+    all(not(target_os = "windows"), not(test)),
     expect(
         dead_code,
         reason = "Windows row-action table is swept by cross-OS tests"
@@ -176,13 +176,13 @@ pub(crate) const WINDOWS_VAULT_ACTIONS: [ActionSpec; 4] = [
     ActionSpec::Fixed(SET_HOTKEY),
 ];
 
-#[cfg(target_os = "macos")]
+#[cfg(not(target_os = "windows"))]
 const NOTE_ACTIONS: &[ActionSpec] = &MAC_NOTE_ACTIONS;
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
 const NOTE_ACTIONS: &[ActionSpec] = &WINDOWS_NOTE_ACTIONS;
-#[cfg(target_os = "macos")]
+#[cfg(not(target_os = "windows"))]
 const VAULT_ACTIONS: &[ActionSpec] = &MAC_VAULT_ACTIONS;
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
 const VAULT_ACTIONS: &[ActionSpec] = &WINDOWS_VAULT_ACTIONS;
 
 pub(crate) const DAILY_ACTIONS: [ActionSpec; 2] = [
@@ -640,6 +640,11 @@ impl ObsidianPlugin {
             let Some(home) = home_opt else {
                 return;
             };
+            #[cfg(target_os = "linux")]
+            let app_support = std::env::var_os("XDG_CONFIG_HOME")
+                .filter(|v| !v.is_empty())
+                .map_or_else(|| home.join(".config"), PathBuf::from);
+            #[cfg(not(target_os = "linux"))]
             let app_support = home.join("Library").join("Application Support");
             let loaded = load_obsidian_default(&home, &app_support, &blocked, cancel);
             if cancel.load(Ordering::Acquire) {
@@ -694,7 +699,15 @@ fn has_obsidian_app(records: &[AppRecord]) -> bool {
     {
         records.iter().any(|r| r.stable_id == MACOS_OBSIDIAN_APP_ID)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        use crate::plugins::projects::sources::LINUX_OBSIDIAN_APP_IDS;
+        let _ = MACOS_OBSIDIAN_APP_ID;
+        records
+            .iter()
+            .any(|r| LINUX_OBSIDIAN_APP_IDS.contains(&r.stable_id.as_str()))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = (records, MACOS_OBSIDIAN_APP_ID);
         false
@@ -813,9 +826,9 @@ impl Plugin for ObsidianPlugin {
                 self.refresh_idle_view(&st);
             }
             PluginEvent::AppsChanged { added, removed } => {
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", target_os = "linux"))]
                 let mut st = lock(&self.state);
-                #[cfg(not(target_os = "macos"))]
+                #[cfg(not(any(target_os = "macos", target_os = "linux")))]
                 let st = lock(&self.state);
                 #[cfg(target_os = "macos")]
                 {
@@ -826,7 +839,17 @@ impl Plugin for ObsidianPlugin {
                         st.obsidian_installed = true;
                     }
                 }
-                #[cfg(not(target_os = "macos"))]
+                #[cfg(target_os = "linux")]
+                {
+                    use crate::plugins::projects::sources::LINUX_OBSIDIAN_APP_IDS;
+                    if removed.iter().any(|id| LINUX_OBSIDIAN_APP_IDS.contains(id)) {
+                        st.obsidian_installed = false;
+                    }
+                    if has_obsidian_app(added) {
+                        st.obsidian_installed = true;
+                    }
+                }
+                #[cfg(not(any(target_os = "macos", target_os = "linux")))]
                 {
                     let _ = (added, removed);
                 }
@@ -868,9 +891,9 @@ impl Plugin for ObsidianPlugin {
         if stable_id.starts_with("daily/") {
             out.extend(&DAILY_ACTIONS);
         } else if stable_id.starts_with("vault/") {
-            out.extend(VAULT_ACTIONS);
+            out.extend_for_os(VAULT_ACTIONS);
         } else {
-            out.extend(NOTE_ACTIONS);
+            out.extend_for_os(NOTE_ACTIONS);
         }
     }
 

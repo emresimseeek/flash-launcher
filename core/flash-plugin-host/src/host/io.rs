@@ -452,7 +452,12 @@ pub(super) fn drain_stderr_to_log(
                     whole => whole,
                 };
                 let text = String::from_utf8_lossy(line).into_owned();
-                log.write(shared.deps.clock.as_ref(), "stderr", &text);
+                let tag = if crate::box_code::parse_sandbox_level(&text).is_some() {
+                    "sandbox"
+                } else {
+                    "stderr"
+                };
+                log.write(shared.deps.clock.as_ref(), tag, &text);
             }
             pending.clear();
             over = false;

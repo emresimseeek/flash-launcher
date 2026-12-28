@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Name=Flash
+GenericName=Application Launcher
+Comment=Fast, local-first keyboard launcher
+Exec=/usr/bin/flash-linux
+TryExec=/usr/bin/flash-linux
+Icon=app.flashlauncher.flash
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+Actions=Toggle;Settings;Quit;
+
+[Desktop Action Toggle]
+Name=Toggle Launcher
+Exec=/usr/bin/flash-linux toggle
+
+[Desktop Action Settings]
+Name=Settings
+Exec=/usr/bin/flash-linux settings
+
+[Desktop Action Quit]
+Name=Quit Flash
+Exec=/usr/bin/flash-linux quit

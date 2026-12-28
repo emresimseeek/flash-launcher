@@ -280,10 +280,12 @@ fn setting_describe_rejects_bad_arguments_and_fills_the_info() {
         assert_eq!(status(s, err), (FlashStatus::Ok, 0));
         assert_eq!(flash_str(info.key), "clipboard.ignored_apps");
         assert_eq!(info.kind, FlashSettingKind::StringList as u32);
-        assert_eq!(
-            flash_str(info.default_value),
+        let ignored_apps = if cfg!(target_os = "linux") {
+            "[\"org.keepassxc.KeePassXC\", \"Bitwarden\", \"com.bitwarden.desktop\", \"1Password\"]"
+        } else {
             "[\"com.apple.Passwords\", \"com.apple.keychainaccess\"]"
-        );
+        };
+        assert_eq!(flash_str(info.default_value), ignored_apps);
         let s = flash_ffi::flash_setting_describe(core.0, 6, &raw mut info, size, &raw mut err);
         assert_eq!(status(s, err), (FlashStatus::Ok, 0));
         assert_eq!(flash_str(info.key), "calculator.rem_px");

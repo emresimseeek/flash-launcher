@@ -1,10 +1,6 @@
 # Architecture
 
-flash is two native apps (Swift on macOS, C# on Windows) over one Rust core. The apps do
-everything that talks to the operating system; the core holds the data and the logic. They meet
-at a small C bridge. The macOS app (`apps/mac/Flash`) reaches it through the Swift wrapper
-`apps/mac/FlashCore`, the Windows app through the C# wrapper `apps/windows/Flash.Core` (tests in
-`apps/windows/Flash.Bridge.Tests`).
+flash is three native apps (Swift on macOS, C# on Windows, Rust/GTK4 on Linux) over one Rust core. The macOS and Windows apps do everything that talks to the operating system through a small C bridge (`apps/mac/FlashCore`, `apps/windows/Flash.Core` with tests in `apps/windows/Flash.Bridge.Tests`); the Linux app (`apps/linux`) links `flash-core` and `flash-pages` directly in its own Cargo workspace.
 
 The UI values of both platforms (colours, sizes, radii, type) live in `design/tokens`; `just
 tokens` generates `design/generated/` (`FlashTokens.swift`, `FlashTokens.cs`, `FlashTokens.xaml`)
@@ -21,7 +17,7 @@ colour falls under its contrast minimum (`design/README.md`).
 | `flash-plugin-host` | the plugin process host: the per-plugin threads, the lazy supervisor (every deadline, the crash policy, idle stops, one-shot script runs in `plugins/data/scripts_<slug>`), `run_once` for bounded subprocess execution, `SystemClock`, prep threads (manifest re-read, the folder check flash-core injects, Node discovery, the embedded runner, the spawn), the tree kill and the SIGPIPE guard (its `os` module, the only place with `unsafe`); behind the `ProcessHost` trait flash-core sees; no flash-core and no blake3 dependency |
 | `flash-plugin-capabilities` | per-plugin capability server: policy checks, durable storage, LRU cache, sandboxed files, write-rate budget, image magic sniffing, and injected HTTPS fetch; kept free of `ring` so cross-OS builds cover Windows paths on macOS; `#![forbid(unsafe_code)]` |
 | `flash-plugin-scaffold` | shared plugin scaffolding, template table, slug validation, and embedded SDK file copy (`SDK_FILES`, `sdk/types/*`) shared by `flash-core` (Create Plugin) and `flash-cli` (`flash sdk`) so they never drift; `#![forbid(unsafe_code)]` |
-| `flash-box` | sandboxed WebAssembly plugin helper binary (`flash-box`): compiles and runs Wasmtime `.cwasm` plugin artifacts with memory/fuel limiters, WASI restrictions, and a watchdog; `unsafe` is denied everywhere except `code`, which loads core-verified `.cwasm` artifacts |
+| `flash-box` | sandboxed WebAssembly plugin helper binary (`flash-box`): compiles and runs Wasmtime `.cwasm` plugin artifacts with memory/fuel limiters, WASI restrictions, a watchdog, and Linux self-confinement (`no_new_privs`, `dumpable=0`, `RLIMIT_CORE=0`, bounded `RLIMIT_NOFILE`, Landlock up to ABI V10, and seccomp-bpf with `clone3 -> ENOSYS` fallback); `unsafe` is denied everywhere except `code`, which loads core-verified `.cwasm` artifacts |
 | `flash-shell` | Windows shell helper binary (`helpers\flash-shell.exe`): the versioned stdio NDJSON protocol with Flash.exe, the taskbar recovery journal (the same `taskbar-hidden.json` Flash.exe reads), hide and verified restore of Explorer's taskbar with a hang probe before every `SHAppBarMessage`, the app bar strip, Explorer-restart reconcile and a `--watchdog` mode that gives the taskbar back when the helper dies or hangs; builds on every OS, `unsafe` only in its Windows-only `taskbar` and `watchdog` modules |
 | `flash-http` | pure-Rust HTTPS client for plugins and first-party/cloud calls: declared-host membership, HTTPS-only URLs on port 443, globally-reachable IP checks in the resolver before dial, proxy resolution, owned redirect loop, transfer helpers, and strict size caps; `#![forbid(unsafe_code)]` |
 | `flash-pages` | pure document compiler (Markdown and HTML), form compiler, and form validator; no I/O, threads, or clock (`flash-core` calls it on a prep thread so large or hostile inputs never touch search or UI); `#![forbid(unsafe_code)]` |
@@ -231,10 +227,10 @@ Release builds use fat LTO, so crate borders cost nothing at run time.
 - **Browser Extension & Direct Root Search Tabs.** `core/flash-core/src/browser_bridge/` runs an
   on-demand loopback TCP NDJSON server on `127.0.0.1:0` (zero idle listener unless `[browser].enabled`
   and at least one browser native host is installed), publishing an ephemeral `0600` `bridge.json`
-  with a 256-bit token verified in constant time and deleted on `Core::shutdown()`. Connected
-  MV3 WebExtensions in `extensions/browser/` talk to `flash browser-host` over Native Messaging
-  stdio, feeding a RAM-only active-tab and open-tab cache (`<= 16 KiB` sanitized Markdown, incognito
-  and sensitive domains excluded) for direct Root Search tab switching (`plugins/browsers/tabs.rs`,
+  with a 256-bit token verified in constant time and deleted on `Core::shutdown()`. This
+  repository no longer ships a WebExtension; the bridge stays for ABI stability. A client talks to
+  `flash browser-host` over Native Messaging stdio, feeding a RAM-only active-tab and open-tab cache (`<= 16 KiB` sanitized Markdown, incognito
+  and sensitive domains excluded) for direct Root Search tab switching (`core/flash-core/src/plugins/browsers/tabs.rs`,
   `focus_tab` RPC), `{browser-tab}` placeholders, and
   `Prefer Existing Tab` quicklinks. The C bridge exposes redacted state and
   commands via `flash_browser_state_json` and `flash_browser_command_json` and pushes updates via
@@ -672,7 +668,7 @@ when nothing changed), so a changed folder stops until it is installed again.
   access, backed by SQLite FTS5 (`parser::build_notes_fts_query`), quick-add task parsing
   (`parse_quick_task`), Markdown export (`export_note_markdown`), and list-block serializers
   (`notes_block`, `tasks_block`).
-- **Encrypted clipboard & auto-tags (`core/flash-core/src/clip_crypto`, `[clipboard_history]`).**
+- **Encrypted clipboard & auto-tags (`core/flash-core/src/plugins/clipboard/crypto.rs`, `[clipboard_history]`).**
   Opt-in ChaCha20-Poly1305 authenticated encryption for clipboard text, images, and rich-content side
   files using a 256-bit key stored exclusively in OS Keychain / Windows Credential Manager, with
   atomic in-place migration, FTS wipe/rebuild, `VACUUM` + WAL truncation, configurable retention
@@ -796,7 +792,7 @@ Development signature below).
 - `FlashUITests`: the real-app scenarios. They drive the built `Flash.app` with CGEvent keys and read it through the
   Accessibility API. They run only in `just check`.
 
-**Shell.** A SwiftUI `MenuBarExtra` (`.menuBarExtraStyle(.menu)`) is the menu-bar scene. `LSUIElement` keeps Flash out of the Dock while only the launcher runs, switching activation policy to `.regular` while Settings, Calendar, Notes, or AI windows are open so they appear in the Dock and `⌘Tab`.
+**Shell.** A SwiftUI `MenuBarExtra` (`.menuBarExtraStyle(.menu)`) is the menu-bar scene. `LSUIElement` keeps Flash out of the Dock while only the launcher runs, switching activation policy to `.regular` while Settings, Calendar, or Notes windows are open so they appear in the Dock and `⌘Tab`.
 `MenuBarExtra(isInserted:)` keeps Flash running when the item is removed, and opening Flash.app again shows the
 launcher. Transient menu-bar status items (active timers, pomodoro, and keep awake) are AppKit `NSStatusItem`s
 managed on demand by `StatusItemHost`, created only while an item runs and removed when idle. Persisted timers and
@@ -1427,3 +1423,59 @@ Only `flash-box`, `flash-ffi`, `flash-index`, `flash-plugin-host` and `flash-she
 process-group kill and the Windows Job Object calls, plus the test-only OS calls behind its `test-hooks`
 feature); the rest of the crate denies it. Every `unsafe` block carries a `// SAFETY:` comment, enforced by clippy's
 `undocumented_unsafe_blocks` lint.
+
+## Linux shell (`apps/linux`)
+
+`apps/linux` is a `#![forbid(unsafe_code)]` Rust crate (`flash-linux`) built with GTK4 and `gtk4-layer-shell`, linking `flash-core` and `flash-pages` directly without going through `flash-ffi`.
+
+### Modules
+
+- **Entry, IPC, and panel:** `main.rs`, `cli.rs`, `ipc.rs`, `panel.rs`, `panel_build.rs`, `panel_results.rs`, `panel_outcomes.rs`, `panel_overlays.rs`, `input.rs`, `layout.rs`, `rows.rs`, `block.rs`, `actions.rs`, `actions_panel.rs`, `row_actions_exec.rs`.
+- **Hyprland and desktop glue:** `hyprland.rs`, `hypr_events.rs`, `hypr_windows.rs`, `window_ops.rs`, `paste.rs`, `monitor.rs`, `desktop.rs`, `terminal_runner.rs`, `system_cmds.rs`, `hotkeys.rs`, `recorder/`, `capture/`.
+- **Data watchers and services:** `clipboard_watch.rs`, `clipboard_preview.rs`, `files_hub.rs`, `file_preview.rs`, `secrets.rs`, `notifications.rs`, `tray.rs`, `audio/`, `devices/`, `media/`, `network_info.rs`, `system/`, `timers_reconciler.rs`.
+- **Views, overlays, and features:** `launcher_views.rs`, `page_view.rs`, `form_view.rs`, `grid_view.rs`, `qr_view.rs`, `shell_output_view.rs`, `calc_hero.rs`, `argument_strip.rs`, `confirm_dialog.rs`, `info_overlay.rs`, `clip_overlays.rs`, `overlays/`, `floating/`, `notes/`, `calendar/`, `tools/`, `settings/`, `plugins_ui/`, `integrations/`, `whats_new.rs`, `preview.rs`.
+- **Styling and icons:** `tokens.rs`, `theme.rs`, `theme_overlays.rs`, `feature_css.rs`, `fade_mask.rs`, `icons.rs`, `icons_machined.rs`, `qr_media.rs`, `clean_keyboard.rs`, `image_tools.rs`.
+
+### Threads
+
+- **GTK main thread:** owns `PanelApp` in a thread-local `RefCell` (`APP_STATE`). Core and IPC callbacks hop to it via `glib::MainContext::default().invoke`. Re-entrant calls defer with `glib::idle_add_local_once`.
+- **`flash-ipc`:** accepts line commands on the Unix control socket and waits up to 2 s for a reply.
+- **`flash-ipc-dispatch`:** reads queued IPC commands and posts them to the GTK main thread.
+- **`flash-apps-watch`:** debounces XDG `.desktop` directory changes via `notify` and triggers `reload_apps`.
+- **Background services:** `clipboard_watch` (Wayland event loop thread), `hypr_events` (socket2 watcher), `hypr_windows` (sync worker), `hotkeys` (sync/portal thread), `files_hub` (indexer/watcher), `monitor` ticker, MPRIS, and short-lived workers via `spawn_worker`.
+
+### Outcome dispatch
+
+`actions::execute` maps each `flash_core::Action` to an `ActionOutcome`. `PanelApp::apply_action_outcome` routes it in order through `handle_system_outcome`, `handle_tool_outcome`, `handle_capture_outcome`, `handle_plugin_outcome`, `handle_integration_outcome`, core panel handlers, and finally `handle_feature_outcome`. `whats_new` renders the release notes from `WhatsNew.md` (or `CHANGELOG.md`) inside `PageView`.
+
+### Layer-shell window
+
+`panel_build.rs` configures the main `gtk4::Window` with `init_layer_shell()`, `Layer::Overlay`, namespace `"flash"`, all four edges anchored, `exclusive_zone(-1)`, and `KeyboardMode::Exclusive` (or `KeyboardMode::None` in `--screenshot` mode). Clicking the backdrop outside the panel hides it.
+
+### IPC socket
+
+`ipc.rs` hashes `data_dir` with FNV-1a 64-bit into `$XDG_RUNTIME_DIR/flash-linux-<hash>.sock` (falling back to `env::temp_dir()`). It enforces single-instance per `data_dir` and handles `toggle`, `show`, `hotkey`, `settings`, `notes`, `calendar`, and `quit`.
+
+### Run-time hotkeys
+
+`hyprland.rs` detects Lua (`eval return type(hl)` on Hyprland 0.57+) versus classic `hyprland.conf` syntax. `hotkeys.rs` reads `j/binds` before binding so user-defined shortcuts are never overwritten, registers instance-prefixed binds at run time (`eval hl.bind(...)` or `keyword bind`), and never writes `~/.config`. Outside Hyprland it attempts `org.freedesktop.portal.GlobalShortcuts` over D-Bus and otherwise instructs the user to bind `flash-linux toggle`.
+
+### Secrets
+
+`secrets.rs` (`SecretServiceHost`) implements `flash_core::cloud::HostServices` over `org.freedesktop.secrets` using `gtk4::gio::DBusConnection` (5 s call timeout). No secret values appear on command lines, in files, or in logs. Proxy configuration is read from `HTTPS_PROXY`, `HTTP_PROXY`, and `NO_PROXY`.
+
+### Capture, OCR, and recording
+
+- `capture/mod.rs` runs `grim` with a 10 s timeout and a 64 MiB output cap.
+- `capture/ocr.rs` runs `tesseract` on a worker thread (preferring `tur+eng`), capped at 1 MiB output and 20 s (`fast`) or 30 s (`accurate`).
+- `recorder/` uses `org.freedesktop.portal.ScreenCast` over D-Bus, feeding `gst-launch-1.0 pipewiresrc` into `ffmpeg` (MP4 or GIF).
+
+### Helpers and limits
+
+- `plugins_ui::find_box_helper` locates `flash-box` via `FLASH_BOX_HELPER`, beside the binary, or in `lib/` / `../lib/` / `../lib/flash/`.
+- `integrations::browsers::find_flash_cli` and `core/flash-core/src/browser_bridge/installer.rs::resolve_flash_cli_binary` also check `../lib/flash/` so packaged `/usr/lib/flash/flash` works for browser Native Messaging.
+- `settings_panes` is disabled in `settings/core_config.rs`.
+- `clipboard_watch.rs` skips `x-kde-passwordManagerHint` and Flash's own `app.flashlauncher.flash.own` marker; clipboard text and paths are never logged.
+- `packaging/arch/flash.service` is disabled by default, bound to `graphical-session.target`, and skips start when `$XDG_CONFIG_HOME/autostart/app.flashlauncher.flash.desktop` exists.
+- `dictation/` records 16 kHz mono PCM with `pw-record`, keeps a `whisper-server` on `127.0.0.1` that ends after 300 idle seconds, and falls back to `whisper-cli`. `dictation/models.rs` downloads a model only when the user asks and checks its SHA-1. Hold-to-talk uses a second run-time bind that fires on key release.
+- `core/flash-box/src/sandbox.rs` confines the helper before it reads a plugin; `SECURITY.md` lists the rules.

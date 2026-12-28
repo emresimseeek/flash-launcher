@@ -376,8 +376,10 @@ fn screenshots_set_search_actions_and_scope_left_round_trip() {
     let st = unsafe { flash_row_actions(core, query_no, block_no, 0, &raw mut list, &raw mut err) };
     assert_eq!(st, FlashStatus::Ok);
     assert!(err.is_null());
+    // Share is omitted on Linux because there is no standard cross-compositor share sheet.
+    let expected_actions = if cfg!(target_os = "linux") { 6 } else { 7 };
     // SAFETY: `list` is a live list block returned above.
-    assert_eq!(unsafe { &*list }.item_count, 7);
+    assert_eq!(unsafe { &*list }.item_count, expected_actions);
     // SAFETY: list returned by `flash_row_actions`.
     unsafe { flash_list_free(list) };
 

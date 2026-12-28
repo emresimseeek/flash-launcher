@@ -48,14 +48,22 @@ pub(crate) struct SettingsPane {
     pub(crate) url: &'static str,
 }
 
+/// Empty table until the Linux app defines its own settings pane URIs.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const LINUX_PANES: &[SettingsPane] = &[];
+
 fn os_table() -> &'static [SettingsPane] {
     #[cfg(target_os = "macos")]
     {
         mac_panes::MAC_PANES
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
         windows_panes::WINDOWS_PANES
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        LINUX_PANES
     }
 }
 
@@ -179,7 +187,11 @@ impl Plugin for SettingsPanesPlugin {
     }
 
     fn source_title(&self) -> Option<&'static str> {
-        self.enabled.then_some("System Settings")
+        self.enabled.then_some(if cfg!(target_os = "linux") {
+            "Settings"
+        } else {
+            "System Settings"
+        })
     }
 
     fn scope(&self) -> Scope {
@@ -224,7 +236,6 @@ mod tests {
 
     use super::{OPEN_VERB, SettingsPane, SettingsPanesPlugin, mac_panes, windows_panes};
     use crate::abi::{Pick, PluginId, RecordKind};
-    use crate::action::Action;
     use crate::plugin::Plugin;
     use crate::plugins::commands::{Command, MAC_COMMANDS, WINDOWS_COMMANDS};
     use crate::row_actions::{ActionsOut, RowPlace};
@@ -360,22 +371,36 @@ mod tests {
     #[test]
     fn a_pane_opens_its_url_for_both_picks() {
         let plugin = SettingsPanesPlugin::new(true);
-        #[cfg(target_os = "macos")]
-        let (id, expected) = (
-            "com.apple.BluetoothSettings",
-            "x-apple.systempreferences:com.apple.BluetoothSettings",
-        );
-        #[cfg(not(target_os = "macos"))]
-        let (id, expected) = ("bluetooth", "ms-settings:bluetooth");
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        {
+            #[cfg(target_os = "macos")]
+            let (id, expected) = (
+                "com.apple.BluetoothSettings",
+                "x-apple.systempreferences:com.apple.BluetoothSettings",
+            );
+            #[cfg(target_os = "windows")]
+            let (id, expected) = ("bluetooth", "ms-settings:bluetooth");
 
-        assert_eq!(
-            plugin.activate(id, "", Pick::Primary).unwrap(),
-            Action::OpenUrl(expected.to_owned())
-        );
-        assert_eq!(
-            plugin.activate(id, "", Pick::Alternate).unwrap(),
-            Action::OpenUrl(expected.to_owned())
-        );
+            assert_eq!(
+                plugin.activate(id, "", Pick::Primary).unwrap(),
+                Action::OpenUrl(expected.to_owned())
+            );
+            assert_eq!(
+                plugin.activate(id, "", Pick::Alternate).unwrap(),
+                Action::OpenUrl(expected.to_owned())
+            );
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            assert_eq!(plugin.view().slot_of("com.apple.BluetoothSettings"), None);
+            assert_eq!(plugin.view().slot_of("bluetooth"), None);
+            assert!(
+                plugin
+                    .activate("com.apple.BluetoothSettings", "", Pick::Primary)
+                    .is_err()
+            );
+            assert!(plugin.activate("bluetooth", "", Pick::Primary).is_err());
+        }
         assert_eq!(plugin.id(), PluginId::SETTINGS_PANES);
     }
 

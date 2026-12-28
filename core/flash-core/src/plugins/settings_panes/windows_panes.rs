@@ -29,10 +29,10 @@ macro_rules! win_pane {
 
 /// Every Windows Settings page listed by Flash. Append-only.
 #[cfg_attr(
-    all(target_os = "macos", not(test)),
+    all(not(target_os = "windows"), not(test)),
     expect(
         dead_code,
-        reason = "the Windows pane table is read off macOS and by the table tests"
+        reason = "the Windows pane table is read on Windows and by the table tests"
     )
 )]
 pub(crate) const WINDOWS_PANES: &[SettingsPane] = &[

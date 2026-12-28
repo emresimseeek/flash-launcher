@@ -512,6 +512,33 @@ fn row_actions_record_nothing() {
 
 // --- the command list ----------------------------------------------------------------------------
 
+/// `MAC_COMMANDS` entries without a Linux counterpart, and those this test's setup switches off:
+/// browser tabs, capture, and projects and vaults that need an installed editor or Obsidian.
+const UNLISTED_ON_LINUX: &[&str] = &[
+    "browsers.tabs",
+    "projects.search",
+    "obsidian.search",
+    "contacts.search",
+    "reminders.search",
+    "reminders.add",
+    "app_notes.search",
+    "app_notes.create",
+    "system.unhide_all_apps",
+    "system.show_desktop",
+    "system.toggle_hidden_files",
+    "capture.area",
+    "capture.copy",
+    "capture.window",
+    "capture.screen",
+    "capture.text",
+    "navigation.shortcut_cheatsheet",
+    "files.app_leftovers",
+    "tool.key_visualizer",
+    "tool.menubar_organizer",
+    "tool.snap_zones",
+    "tool.focus_dim",
+];
+
 #[test]
 fn command_list_is_the_table_in_order() {
     let f = start("command-list");
@@ -519,13 +546,13 @@ fn command_list_is_the_table_in_order() {
     // Without the opt-in command group flags, only the 15 base commands are listed.
     assert_eq!(records.len(), 15);
     let all_ids: Vec<&str> = verbs(true).into_iter().map(|(id, _)| id).collect();
-    let expected_ids: Vec<&str> = verbs(cfg!(target_os = "macos"))
+    let expected_ids: Vec<&str> = verbs(!cfg!(target_os = "windows"))
         .into_iter()
         .map(|(id, _)| id)
         .collect();
-    #[cfg(target_os = "macos")]
+    #[cfg(not(target_os = "windows"))]
     assert_eq!(expected_ids.len(), MAC_COUNT);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     assert_eq!(expected_ids.len(), WINDOWS_COUNT);
     for (record, id) in records.iter().zip(&all_ids) {
         assert_eq!(record[0], format!("commands:{id}"));
@@ -562,8 +589,14 @@ fn command_list_is_the_table_in_order() {
             .copied()
             .filter(|id| !matches!(*id, "browsers.tabs" | "projects.search" | "obsidian.search"))
             .collect()
-    } else {
+    } else if cfg!(target_os = "macos") {
         expected_ids.clone()
+    } else {
+        expected_ids
+            .iter()
+            .copied()
+            .filter(|id| !UNLISTED_ON_LINUX.contains(id))
+            .collect()
     };
     assert_eq!(all_records.len(), expected_all.len());
     for (record, id) in all_records.iter().zip(&expected_all) {
@@ -1070,4 +1103,196 @@ fn show_info_follows_the_bit() {
     let mut win_with = ActionsOut::new(RowPlace::Search, false);
     app_actions_with_show_info(&WINDOWS_TABLES, true, true, true, &mut win_with);
     assert!(win_with.finish().iter().all(|a| a.kind != K::ShowInfo));
+}
+
+#[cfg(target_os = "linux")]
+fn has_forbidden_os_word(haystack: &str) -> bool {
+    const FORBIDDEN: &[&str] = &[
+        "finder",
+        "quick look",
+        "mac",
+        "macos",
+        "keychain",
+        "system settings",
+        "homebrew",
+        "safari",
+        "apple",
+        "spotlight",
+        "terminal.app",
+        "dock",
+        "mission control",
+        "stage manager",
+        "windows",
+        "explorer",
+        "recycle bin",
+    ];
+    let lower = haystack.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let is_word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    FORBIDDEN.iter().any(|needle| {
+        let mut from = 0;
+        while let Some(pos) = lower[from..].find(needle) {
+            let start = from + pos;
+            let end = start + needle.len();
+            if (start == 0 || !is_word(bytes[start - 1]))
+                && (end == bytes.len() || !is_word(bytes[end]))
+            {
+                return true;
+            }
+            from = start + 1;
+        }
+        false
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn is_allowed_linux_text(source: &str, text: &str) -> bool {
+    match source {
+        // "Duplicate File Finder" is a generic file-search tool, not macOS Finder.
+        "cmd:files.duplicate_finder" => text == "Duplicate File Finder",
+        // "Cursor Spotlight" highlights the mouse pointer, not macOS Spotlight.
+        "cmd:tool.cursor_spotlight" => text == "Cursor Spotlight",
+        // "Switch Windows" / "Search Windows" refer to desktop app windows, not the Windows OS.
+        "cmd:navigation.switch_windows" => matches!(text, "Switch Windows" | "Search Windows"),
+        // "Toggle Flash Dock" is Flash's own launcher dock overlay.
+        "cmd:tool.flash_dock" => text == "Toggle Flash Dock",
+        // Persisted enum values (`windows`, `apple_speech`, `apple_on_device`) and plural-noun
+        // references to desktop/browser/Flash windows.
+        "setting:ui.accent"
+        | "setting:dictation.engine"
+        | "setting:windows.gap"
+        | "setting:browser.allow_incognito_context"
+        | "setting:theme_studio.live_preview" => true,
+        _ => false,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_store_texts() -> Vec<(String, &'static str)> {
+    use crate::store::native::{NativeFeatures, listed_native_entries};
+
+    let mut texts = Vec::new();
+    let all_features = NativeFeatures {
+        integrations: true,
+        packages: true,
+        onepassword: true,
+        bitwarden: true,
+        browsers: true,
+        text_in_images: true,
+        contacts: true,
+        calendar: true,
+        reminders: true,
+        app_notes: true,
+    };
+    for entry in listed_native_entries("linux", all_features) {
+        let src = format!("store:{}", entry.id);
+        texts.push((src.clone(), entry.title));
+        texts.push((src.clone(), entry.description));
+        for s in entry
+            .paragraphs
+            .iter()
+            .chain(entry.reads)
+            .chain(entry.needs)
+        {
+            texts.push((src.clone(), s));
+        }
+    }
+    texts
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_visible_texts_omit_foreign_os_terms() {
+    use crate::plugins::commands::commands as os_commands;
+    use crate::plugins::files::{FILE_ACTIONS, FILE_EXTENDED_ACTIONS, FILE_SHOW_INFO};
+
+    let mut violations = Vec::new();
+    let mut check = |source: &str, text: &str| {
+        if has_forbidden_os_word(text) && !is_allowed_linux_text(source, text) {
+            violations.push(format!("{source}: {text:?}"));
+        }
+    };
+
+    for cmd in os_commands() {
+        let src = format!("cmd:{}", cmd.stable_id);
+        check(&src, cmd.title);
+        check(&src, cmd.list_title);
+        check(&src, cmd.verb);
+    }
+
+    for table in [FILE_ACTIONS, FILE_EXTENDED_ACTIONS] {
+        for is_dir in [false, true] {
+            let mut out = ActionsOut::new(RowPlace::Search, false);
+            crate::plugins::files::file_actions_for_os(
+                table,
+                is_dir,
+                false,
+                Some(&FILE_SHOW_INFO),
+                true,
+                &mut out,
+            );
+            for a in out.finish() {
+                check("row:files", a.title.as_ref());
+                check("row:files", a.footer.as_ref());
+            }
+        }
+    }
+
+    let mut app_out = ActionsOut::new(RowPlace::Search, false);
+    apps::app_actions_with_show_info(apps::os_tables(), true, true, true, &mut app_out);
+    for a in app_out.finish() {
+        #[cfg(target_os = "linux")]
+        assert!(
+            !matches!(
+                a.kind,
+                K::ShowPackageContents | K::HideApp | K::UninstallApp
+            ),
+            "Linux must not list {:?} on app rows",
+            a.kind
+        );
+        check("row:apps", a.title.as_ref());
+        check("row:apps", a.footer.as_ref());
+    }
+    for (src, table) in [
+        (
+            "row:screenshots",
+            &crate::plugins::screenshots::MAC_ACTIONS[..],
+        ),
+        ("row:projects", &crate::plugins::projects::MAC_ACTIONS[..]),
+        (
+            "row:obsidian.note",
+            &crate::plugins::obsidian::MAC_NOTE_ACTIONS[..],
+        ),
+        (
+            "row:obsidian.vault",
+            &crate::plugins::obsidian::MAC_VAULT_ACTIONS[..],
+        ),
+    ] {
+        let mut out = ActionsOut::new(RowPlace::Search, false);
+        out.extend_for_os(table);
+        for a in out.finish() {
+            check(src, a.title.as_ref());
+            check(src, a.footer.as_ref());
+        }
+    }
+
+    let dir = crate::test_support::start::temp_dir_in("row-actions", "linux-wording");
+    let clock = std::sync::Arc::new(crate::clock::CoreClock::fixed(
+        crate::test_support::start::T0,
+    ));
+    let cfg = crate::test_support::row_actions::all_commands_config(&dir, &clock);
+    let core = crate::core::Core::new(cfg).unwrap();
+    for (path, desc) in core.setting_descriptors() {
+        check(&format!("setting:{path}"), desc.doc);
+    }
+
+    for (src, text) in linux_store_texts() {
+        check(&src, text);
+    }
+
+    assert!(
+        violations.is_empty(),
+        "Linux-visible texts contain foreign OS terms:\n{}",
+        violations.join("\n")
+    );
 }

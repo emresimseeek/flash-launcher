@@ -324,11 +324,18 @@ fn pack16_a_commands_require_their_bit_and_return_actions() {
         ..CommandGroups::default()
     });
     for (id, list) in cases {
-        assert_eq!(
-            with.activate(id, "", Pick::Primary).unwrap(),
-            Action::ShowList(list.into()),
-            "{id}"
-        );
+        if cfg!(target_os = "linux") && id == "navigation.shortcut_cheatsheet" {
+            assert!(matches!(
+                with.activate(id, "", Pick::Primary),
+                Err(Error::NotFound { .. })
+            ));
+        } else {
+            assert_eq!(
+                with.activate(id, "", Pick::Primary).unwrap(),
+                Action::ShowList(list.into()),
+                "{id}"
+            );
+        }
     }
 }
 
@@ -352,11 +359,18 @@ fn pack16_b_commands_require_their_bit_and_return_actions() {
         ..CommandGroups::default()
     });
     for (id, list) in cases {
-        assert_eq!(
-            with.activate(id, "", Pick::Primary).unwrap(),
-            Action::ShowList(list.into()),
-            "{id}"
-        );
+        if cfg!(target_os = "linux") && id == "navigation.shortcut_cheatsheet" {
+            assert!(matches!(
+                with.activate(id, "", Pick::Primary),
+                Err(Error::NotFound { .. })
+            ));
+        } else {
+            assert_eq!(
+                with.activate(id, "", Pick::Primary).unwrap(),
+                Action::ShowList(list.into()),
+                "{id}"
+            );
+        }
     }
 }
 
@@ -380,11 +394,18 @@ fn pack16_e_commands_require_their_bit_and_return_actions() {
         ..CommandGroups::default()
     });
     for (id, list) in cases {
-        assert_eq!(
-            with.activate(id, "", Pick::Primary).unwrap(),
-            Action::ShowList(list.into()),
-            "{id}"
-        );
+        if cfg!(target_os = "linux") && id == "navigation.shortcut_cheatsheet" {
+            assert!(matches!(
+                with.activate(id, "", Pick::Primary),
+                Err(Error::NotFound { .. })
+            ));
+        } else {
+            assert_eq!(
+                with.activate(id, "", Pick::Primary).unwrap(),
+                Action::ShowList(list.into()),
+                "{id}"
+            );
+        }
     }
 }
 
@@ -434,6 +455,11 @@ fn host_tools_commands_require_bit_and_dispatch_flash_command() {
         ("tool.menubar_organizer", "menubar_organizer"),
         ("tool.color_loupe", "color_loupe"),
     ] {
+        // The compositor and its bar own this surface on Linux.
+        if cfg!(target_os = "linux") && id == "tool.menubar_organizer" {
+            assert!(with.view().slot_of(id).is_none(), "{id}");
+            continue;
+        }
         assert_eq!(
             with.activate(id, "", Pick::Primary).unwrap(),
             Action::FlashCommand(cmd.into()),

@@ -489,18 +489,32 @@ fn row_actions_cover_expected_kinds_and_shortcuts() {
 
     let actions = f.core.row_actions(query_no, block_no, 0).unwrap();
     let kinds: Vec<RowActionKind> = actions.iter().map(|a| a.kind).collect();
-    assert_eq!(
-        kinds,
-        vec![
-            RowActionKind::Activate,
-            RowActionKind::Activate,
-            RowActionKind::QuickLook,
-            RowActionKind::OpenWith,
-            RowActionKind::CopyPath,
-            RowActionKind::Share,
-            RowActionKind::MoveToTrash,
-        ]
-    );
+    if cfg!(target_os = "linux") {
+        assert_eq!(
+            kinds,
+            vec![
+                RowActionKind::Activate,
+                RowActionKind::Activate,
+                RowActionKind::QuickLook,
+                RowActionKind::OpenWith,
+                RowActionKind::CopyPath,
+                RowActionKind::MoveToTrash,
+            ]
+        );
+    } else {
+        assert_eq!(
+            kinds,
+            vec![
+                RowActionKind::Activate,
+                RowActionKind::Activate,
+                RowActionKind::QuickLook,
+                RowActionKind::OpenWith,
+                RowActionKind::CopyPath,
+                RowActionKind::Share,
+                RowActionKind::MoveToTrash,
+            ]
+        );
+    }
     assert_ne!(actions[0].flags & ROW_ACTION_FLAG_NAMES_FRONT_APP, 0);
     assert_eq!(actions[0].title_with_app, "Paste to {app}");
     assert_eq!(actions[0].footer_with_app, "Paste to {app}");
@@ -515,6 +529,7 @@ fn row_actions_cover_expected_kinds_and_shortcuts() {
         Some((ShortcutKey::Letter(b'Y'), SHORTCUT_MOD_PRIMARY))
     );
     assert_ne!(actions[3].flags & ROW_ACTION_FLAG_TERTIARY, 0);
+    let trash_idx = if cfg!(target_os = "linux") { 5 } else { 6 };
     if cfg!(not(target_os = "windows")) {
         assert_eq!(
             actions[3].shortcut.map(|s| (s.key, s.mods)),
@@ -523,10 +538,10 @@ fn row_actions_cover_expected_kinds_and_shortcuts() {
                 SHORTCUT_MOD_PRIMARY | SHORTCUT_MOD_ALT
             ))
         );
-        assert_eq!(actions[6].title, "Move to Trash");
+        assert_eq!(actions[trash_idx].title, "Move to Trash");
     } else {
         assert_eq!(actions[3].shortcut, None);
-        assert_eq!(actions[6].title, "Move to Recycle Bin");
+        assert_eq!(actions[trash_idx].title, "Move to Recycle Bin");
     }
     assert_eq!(
         actions[4].shortcut.map(|s| (s.key, s.mods)),

@@ -8,6 +8,7 @@ pub mod compile;
 pub mod engine;
 pub mod limiter;
 pub mod run;
+pub mod sandbox;
 pub mod sleep;
 pub mod wasi;
 pub mod watchdog;

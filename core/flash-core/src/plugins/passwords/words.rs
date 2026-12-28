@@ -41,7 +41,10 @@ pub(crate) fn loading(provider: Provider) -> &'static str {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 pub(crate) const OP_NO_ACCOUNTS: &str = "1Password found no accounts. In 1Password, turn on Settings, Developer, Integrate with 1Password CLI. On macOS 27, also allow Flash to use data shared by 1Password in Privacy & Security.";
+#[cfg(target_os = "linux")]
+pub(crate) const OP_NO_ACCOUNTS: &str = "1Password found no accounts. In 1Password, turn on Settings, Developer, Integrate with 1Password CLI.";
 pub(crate) const OP_NOT_REACHABLE: &str =
     "Open 1Password and keep it in the menu bar, then try again.";
 pub(crate) const OP_NOT_APPROVED: &str = "1Password did not approve. Try again.";
@@ -49,7 +52,11 @@ pub(crate) const OP_NOT_APPROVED: &str = "1Password did not approve. Try again."
 pub(crate) const BW_LOCKED: &str = "Bitwarden is locked. Press Enter to unlock.";
 pub(crate) const BW_NOT_SIGNED_IN: &str = "Sign in once in Terminal: bw login";
 pub(crate) const BW_WRONG_MASTER: &str = "That master password did not unlock Bitwarden.";
+#[cfg(not(target_os = "linux"))]
 pub(crate) const BW_SYNC_FAILED: &str = "Could not sync Bitwarden. Showing the copy on this Mac.";
+#[cfg(target_os = "linux")]
+pub(crate) const BW_SYNC_FAILED: &str =
+    "Could not sync Bitwarden. Showing the copy on this computer.";
 pub(crate) const BW_REPROMPT_SUBTITLE: &str = "Opens only in Bitwarden";
 pub(crate) const BW_NO_PREMIUM: &str = "Bitwarden needs Premium for one-time codes.";
 

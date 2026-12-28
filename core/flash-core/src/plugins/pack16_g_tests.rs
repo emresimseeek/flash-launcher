@@ -233,11 +233,17 @@ fn image_tools_scope_resolves_selection_and_emits_structured_program_job() {
     ])
     .unwrap();
 
-    // Empty query lists all 7 default presets targeting the 2 images.
+    // Empty query lists default presets targeting the 2 images (Linux omits Remove Background).
     let (_q1, _b1, presets) = search_rows(&core, &rx, Scope::ImageTools, "");
-    assert_eq!(presets.len(), 7);
-    assert_eq!(presets[0].title, "Remove Background (2 images)");
-    assert_eq!(presets[0].accessory, "PNG");
+    if cfg!(target_os = "linux") {
+        assert_eq!(presets.len(), 6);
+        assert_eq!(presets[0].title, "Resize to 1200px wide (2 images)");
+        assert_eq!(presets[0].accessory, "1200px");
+    } else {
+        assert_eq!(presets.len(), 7);
+        assert_eq!(presets[0].title, "Remove Background (2 images)");
+        assert_eq!(presets[0].accessory, "PNG");
+    }
 
     // Specific command query: resize 800x600.
     let (q2, b2, rows2) = search_rows(&core, &rx, Scope::ImageTools, "resize 800x600");

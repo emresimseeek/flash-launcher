@@ -221,7 +221,7 @@ fn index_schema_and_listing_round_trip_with_unknown_members_and_variants() {
             "id": "a/b",
             "name": "B",
             "description": "desc",
-            "platforms": ["macos", "linux"],
+            "platforms": ["macos", "freebsd"],
             "verified": false,
             "unmaintained": true,
             "extraPlugin": 123,
@@ -775,4 +775,21 @@ fn index_version_and_verdict_body_icon_field_is_additive_and_optional() {
         serde_json::from_str::<VerdictBody>(&verdict_with_icon_json).unwrap(),
         verdict_with_icon
     );
+}
+
+#[test]
+fn linux_platform_round_trips_and_old_indexes_decode() {
+    assert_eq!(Platform::Linux.as_str(), "linux");
+    assert_eq!(
+        serde_json::to_string(&Platform::Linux).unwrap(),
+        "\"linux\""
+    );
+    assert_eq!(
+        serde_json::from_str::<Platform>("\"linux\"").unwrap(),
+        Platform::Linux
+    );
+    let legacy: Vec<Platform> = serde_json::from_str(r#"["macos","windows"]"#).unwrap();
+    assert_eq!(legacy, vec![Platform::Macos, Platform::Windows]);
+    let future: Vec<Platform> = serde_json::from_str(r#"["linux","freebsd"]"#).unwrap();
+    assert_eq!(future, vec![Platform::Linux, Platform::Unknown]);
 }

@@ -57,6 +57,12 @@ pub use model::{
 };
 pub use service::{CalendarChangeCallback, CalendarService};
 
+/// Returns `true` when a Google Calendar OAuth client id was compiled into this build.
+#[must_use]
+pub const fn google_oauth_available() -> bool {
+    crate::oauth::registry::google_calendar_oauth_available()
+}
+
 fn check_upcoming_minutes(val: &Value) -> Result<(), &'static str> {
     match val {
         Value::Integer(n) if ALLOWED_UPCOMING_MINUTES.contains(n) => Ok(()),

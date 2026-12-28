@@ -86,6 +86,14 @@ pub const SUPPORTED_BROWSERS: &[BrowserTarget] = &[
         win_reg_subkey: r"Chromium\NativeMessagingHosts",
     },
     BrowserTarget {
+        id: "vivaldi",
+        name: "Vivaldi",
+        family: BrowserFamily::Chromium,
+        mac_support_rel: "Vivaldi",
+        linux_rel: ".config/vivaldi",
+        win_reg_subkey: r"Vivaldi\NativeMessagingHosts",
+    },
+    BrowserTarget {
         id: "firefox",
         name: "Firefox",
         family: BrowserFamily::Mozilla,
@@ -101,7 +109,90 @@ pub const SUPPORTED_BROWSERS: &[BrowserTarget] = &[
         linux_rel: ".zen",
         win_reg_subkey: r"Zen\NativeMessagingHosts",
     },
+    BrowserTarget {
+        id: "librewolf",
+        name: "LibreWolf",
+        family: BrowserFamily::Mozilla,
+        mac_support_rel: "LibreWolf",
+        linux_rel: ".librewolf",
+        win_reg_subkey: r"LibreWolf\NativeMessagingHosts",
+    },
 ];
+
+#[cfg(target_os = "linux")]
+const LINUX_FLATPAK_BROWSERS: &[BrowserTarget] = &[
+    BrowserTarget {
+        id: "chrome_flatpak",
+        name: "Google Chrome (Flatpak)",
+        family: BrowserFamily::Chromium,
+        mac_support_rel: "",
+        linux_rel: ".var/app/com.google.Chrome/config/google-chrome",
+        win_reg_subkey: "",
+    },
+    BrowserTarget {
+        id: "chromium_flatpak",
+        name: "Chromium (Flatpak)",
+        family: BrowserFamily::Chromium,
+        mac_support_rel: "",
+        linux_rel: ".var/app/org.chromium.Chromium/config/chromium",
+        win_reg_subkey: "",
+    },
+    BrowserTarget {
+        id: "brave_flatpak",
+        name: "Brave (Flatpak)",
+        family: BrowserFamily::Chromium,
+        mac_support_rel: "",
+        linux_rel: ".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser",
+        win_reg_subkey: "",
+    },
+    BrowserTarget {
+        id: "edge_flatpak",
+        name: "Microsoft Edge (Flatpak)",
+        family: BrowserFamily::Chromium,
+        mac_support_rel: "",
+        linux_rel: ".var/app/com.microsoft.Edge/config/microsoft-edge",
+        win_reg_subkey: "",
+    },
+    BrowserTarget {
+        id: "vivaldi_flatpak",
+        name: "Vivaldi (Flatpak)",
+        family: BrowserFamily::Chromium,
+        mac_support_rel: "",
+        linux_rel: ".var/app/com.vivaldi.Vivaldi/config/vivaldi",
+        win_reg_subkey: "",
+    },
+    BrowserTarget {
+        id: "firefox_flatpak",
+        name: "Firefox (Flatpak)",
+        family: BrowserFamily::Mozilla,
+        mac_support_rel: "",
+        linux_rel: ".var/app/org.mozilla.firefox/.mozilla",
+        win_reg_subkey: "",
+    },
+    BrowserTarget {
+        id: "zen_flatpak",
+        name: "Zen Browser (Flatpak)",
+        family: BrowserFamily::Mozilla,
+        mac_support_rel: "",
+        linux_rel: ".var/app/app.zen_browser.zen/.zen",
+        win_reg_subkey: "",
+    },
+    BrowserTarget {
+        id: "librewolf_flatpak",
+        name: "LibreWolf (Flatpak)",
+        family: BrowserFamily::Mozilla,
+        mac_support_rel: "",
+        linux_rel: ".var/app/io.gitlab.librewolf-community/.librewolf",
+        win_reg_subkey: "",
+    },
+];
+
+fn active_browser_targets() -> Vec<&'static BrowserTarget> {
+    let mut out: Vec<&'static BrowserTarget> = SUPPORTED_BROWSERS.iter().collect();
+    #[cfg(target_os = "linux")]
+    out.extend(LINUX_FLATPAK_BROWSERS.iter());
+    out
+}
 
 /// Detection & installation status of one desktop browser.
 #[derive(Debug, Clone, Serialize)]
@@ -247,8 +338,8 @@ pub fn detect_browsers(data_dir: &Path, home_dir: Option<&Path>) -> Vec<Detected
     let Some(home) = home_dir else {
         return Vec::new();
     };
-    SUPPORTED_BROWSERS
-        .iter()
+    active_browser_targets()
+        .into_iter()
         .map(|target| {
             let root = browser_root_dir(home, target);
             let mpath = manifest_path(data_dir, home, target);
@@ -298,6 +389,11 @@ pub fn resolve_flash_cli_binary(
             let mac_helper = contents.join("Helpers").join(bin_name);
             if mac_helper.is_file() {
                 return Some(mac_helper);
+            }
+            // Linux package layout: /usr/bin/flash-linux -> /usr/lib/flash/flash
+            let linux_helper = contents.join("lib").join("flash").join(bin_name);
+            if linux_helper.is_file() {
+                return Some(linux_helper);
             }
         }
         // Windows MSIX layout: helpers\flash.exe
@@ -453,9 +549,10 @@ pub fn install_host(
     write_file_atomic(&launcher, script.as_bytes(), true)?;
 
     let detected = detect_browsers(data_dir, Some(home));
+    let all_targets = active_browser_targets();
     let requested: Vec<&BrowserTarget> = if options.browsers.is_empty() {
-        SUPPORTED_BROWSERS
-            .iter()
+        all_targets
+            .into_iter()
             .filter(|t| detected.iter().any(|d| d.id == t.id && d.detected))
             .collect()
     } else {
@@ -463,8 +560,9 @@ pub fn install_host(
             .browsers
             .iter()
             .filter_map(|id| {
-                SUPPORTED_BROWSERS
+                all_targets
                     .iter()
+                    .copied()
                     .find(|t| t.id.eq_ignore_ascii_case(id.trim()))
             })
             .collect()
@@ -521,14 +619,16 @@ pub fn uninstall_host(
     let Some(home) = home_dir else {
         return Vec::new();
     };
+    let all_targets = active_browser_targets();
     let targets: Vec<&BrowserTarget> = if browsers.is_empty() {
-        SUPPORTED_BROWSERS.iter().collect()
+        all_targets
     } else {
         browsers
             .iter()
             .filter_map(|id| {
-                SUPPORTED_BROWSERS
+                all_targets
                     .iter()
+                    .copied()
                     .find(|t| t.id.eq_ignore_ascii_case(id.trim()))
             })
             .collect()

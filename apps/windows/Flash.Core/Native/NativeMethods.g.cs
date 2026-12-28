@@ -2300,8 +2300,7 @@ namespace Flash.Core.Native
         internal static extern FlashStatus flash_agents_command_json(FlashCore* core, FlashStr cmd_json, FlashStr* out_json, FlashError** out_err);
 
         /// <summary>
-        ///  Writes the current Flash AI state snapshot as a UTF-8 JSON string to `*out_json`
-        ///  (free with `flash_string_free`). Never contains raw API keys.
+        ///  Reports that Flash AI is no longer available, clearing `*out_json`.
         ///
         ///  # Safety
         ///  `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
@@ -2311,8 +2310,7 @@ namespace Flash.Core.Native
         internal static extern FlashStatus flash_ai_state_json(FlashCore* core, FlashStr* out_json, FlashError** out_err);
 
         /// <summary>
-        ///  Executes one JSON-encoded Flash AI command (`cmd_json`) and writes the JSON response to
-        ///  `*out_json` (free with `flash_string_free`).
+        ///  Reports that Flash AI is no longer available, clearing `*out_json`.
         ///
         ///  # Safety
         ///  `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;
@@ -3590,9 +3588,7 @@ namespace Flash.Core.Native
         internal static extern FlashStatus flash_lookup_clear(FlashCore* core, FlashError** out_err);
 
         /// <summary>
-        ///  Writes the current Flash MCP Hub state snapshot as a UTF-8 JSON string to `*out_json`
-        ///  (free with `flash_string_free`). Never contains bearer tokens, env values, headers, or OAuth
-        ///  secrets.
+        ///  Reports that Flash MCP Hub is no longer available, clearing `*out_json`.
         ///
         ///  # Safety
         ///  `core` must be NULL or a live handle; `out_json` and `out_err` must be NULL or valid for
@@ -3602,8 +3598,7 @@ namespace Flash.Core.Native
         internal static extern FlashStatus flash_mcp_state_json(FlashCore* core, FlashStr* out_json, FlashError** out_err);
 
         /// <summary>
-        ///  Executes one JSON-encoded Flash MCP Hub command (`cmd_json`) and writes the JSON response to
-        ///  `*out_json` (free with `flash_string_free`).
+        ///  Reports that Flash MCP Hub is no longer available, clearing `*out_json`.
         ///
         ///  # Safety
         ///  `core` must be NULL or a live handle; `cmd_json` must be valid UTF-8 for `cmd_json.len` bytes;

@@ -362,6 +362,8 @@ impl Plugin for ExternalRows {
         };
         if let Some(row) = snapshot.row(&row_id) {
             push_row_actions_for(row, self.service.rich_ui_enabled(), out);
+            // ConfigurePlugin is omitted on Linux until external plugins exist on Linux.
+            #[cfg(not(target_os = "linux"))]
             out.push(RowAction {
                 kind: RowActionKind::ConfigurePlugin,
                 pick: Pick::Primary,

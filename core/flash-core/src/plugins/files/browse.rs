@@ -25,8 +25,7 @@ use crate::row_actions::{
 
 use super::actions::{
     ACTIONS as FILE_ACTIONS, EXTENDED_ACTIONS as FILE_EXTENDED_ACTIONS,
-    SAVE_AS_QUICKLINK as FILE_SAVE_AS_QUICKLINK, SHOW_INFO as FILE_SHOW_INFO,
-    file_actions_with_options,
+    SAVE_AS_QUICKLINK as FILE_SAVE_AS_QUICKLINK, SHOW_INFO as FILE_SHOW_INFO, file_actions_for_os,
 };
 use super::recent::resolve_dir_case_tolerant;
 use super::{FilesPlugin, FilesView};
@@ -116,7 +115,7 @@ impl Plugin for FolderBrowsePlugin {
         } else {
             FILE_ACTIONS
         };
-        file_actions_with_options(
+        file_actions_for_os(
             table,
             true,
             package,

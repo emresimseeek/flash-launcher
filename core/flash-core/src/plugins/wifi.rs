@@ -195,15 +195,20 @@ impl WifiView {
         let mut key_groups: Vec<Vec<String>> = Vec::new();
 
         if status.power == RadioPower::Unavailable {
+            let no_wifi = if cfg!(target_os = "linux") {
+                "No Wi-Fi on this computer"
+            } else {
+                "No Wi-Fi on this Mac"
+            };
             rows.push(WifiRow {
                 stable_id: "power".to_owned(),
-                title: "No Wi-Fi on this Mac".to_owned(),
+                title: no_wifi.to_owned(),
                 subtitle: String::new(),
                 accessory: "",
                 icon_key: "wifi.power",
                 kind: WifiRowKind::NoRadio,
             });
-            key_groups.push(vec!["No Wi-Fi on this Mac".to_owned()]);
+            key_groups.push(vec![no_wifi.to_owned()]);
             return Self::finish(rows, &key_groups);
         }
 
@@ -302,9 +307,12 @@ fn push_access_or_nearby_rows(
             rows.push(WifiRow {
                 stable_id: "access".to_owned(),
                 title: "Show Network Names".to_owned(),
-                subtitle:
+                subtitle: if cfg!(target_os = "linux") {
+                    "Location access may be required to read Wi-Fi names"
+                } else {
                     "macOS asks once to let Flash use Location: Wi-Fi names are hidden without it"
-                        .to_owned(),
+                }
+                .to_owned(),
                 accessory: "",
                 icon_key: "wifi.access",
                 kind: WifiRowKind::AccessAsk,

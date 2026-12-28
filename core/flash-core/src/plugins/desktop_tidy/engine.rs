@@ -531,6 +531,7 @@ pub fn is_protected_entry(file_name: &str, meta: &Metadata) -> bool {
         ext.eq_ignore_ascii_case("app")
             || ext.eq_ignore_ascii_case("lnk")
             || ext.eq_ignore_ascii_case("url")
+            || (cfg!(target_os = "linux") && ext.eq_ignore_ascii_case("desktop"))
     })
 }
 

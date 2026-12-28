@@ -51,14 +51,23 @@ pub fn is_valid_project_path(path: &str) -> bool {
     Path::new(path).is_absolute()
 }
 
-/// True when `path` sits on another volume (macOS `/Volumes/...`, Windows UNC or another drive)
-/// and must not be statted because a dead network share could hang.
+/// True when `path` sits on another volume (macOS `/Volumes/...`, Linux `/mnt/...`, `/media/...`,
+/// or `/run/media/...`, Windows UNC or another drive) and must not be statted because a dead
+/// network share could hang.
 #[must_use]
 pub fn is_other_volume(path: &str, home: &Path) -> bool {
     #[cfg(target_os = "macos")]
     {
         let _ = home;
         path == "/Volumes" || path.starts_with("/Volumes/")
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = home;
+        matches!(path, "/mnt" | "/media" | "/run/media")
+            || path.starts_with("/mnt/")
+            || path.starts_with("/media/")
+            || path.starts_with("/run/media/")
     }
     #[cfg(windows)]
     {
@@ -73,7 +82,7 @@ pub fn is_other_volume(path: &str, home: &Path) -> bool {
             _ => false,
         }
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         let _ = (path, home);
         false
@@ -404,6 +413,8 @@ mod tests {
         let mut counts = NormalizeCounts::default();
         let remote = if cfg!(windows) {
             r"D:\External\proj".to_owned()
+        } else if cfg!(target_os = "linux") {
+            "/mnt/nas/proj".to_owned()
         } else {
             "/Volumes/NAS/proj".to_owned()
         };

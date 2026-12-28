@@ -14,6 +14,8 @@ pub const REFRESH_TOKEN_GRANT: &str = "refresh_token";
 pub const CLIENT_ID_MAC: &str = "flash-mac";
 /// The `client_id` of flash for Windows.
 pub const CLIENT_ID_WINDOWS: &str = "flash-windows";
+/// The `client_id` of flash for Linux.
+pub const CLIENT_ID_LINUX: &str = "flash-linux";
 /// The polling interval a client uses when the server names none: RFC 8628 says clients MUST use 5.
 pub const DEFAULT_INTERVAL_S: u64 = 5;
 /// How much a `slow_down` answer adds to the interval, for this and every later poll.

@@ -218,6 +218,13 @@ pub(super) fn build_non_system_mask(
     ] {
         push_path(Path::new(sys));
     }
+    #[cfg(target_os = "linux")]
+    for sys in [
+        "/lib", "/lib64", "/etc", "/boot", "/efi", "/proc", "/sys", "/run", "/dev", "/var", "/tmp",
+        "/root", "/srv",
+    ] {
+        push_path(Path::new(sys));
+    }
     let len = index.len() as usize;
     let roots = index.roots();
     let mut state = vec![STATE_UNKNOWN; len];

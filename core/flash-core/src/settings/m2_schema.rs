@@ -33,7 +33,11 @@ pub const CLIPBOARD_HISTORY_SCHEMA: Schema = Schema {
             key: "encrypt_at_rest",
             kind: SettingKind::Bool,
             default: "false",
-            doc: "Encrypt stored clipboard history text, metadata, and side files on disk using an OS keychain key.",
+            doc: if cfg!(target_os = "linux") {
+                "Encrypt stored clipboard history text, metadata, and side files on disk using an OS keyring key."
+            } else {
+                "Encrypt stored clipboard history text, metadata, and side files on disk using an OS keychain key."
+            },
             check: None,
             sync: SyncRule::PLAIN,
         },

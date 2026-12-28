@@ -21,6 +21,7 @@ pub const LISTING_BYTES: usize = 256 * 1024;
 pub enum Platform {
     Macos,
     Windows,
+    Linux,
     /// A platform newer than this crate. Writers never emit it.
     #[serde(other, skip_serializing)]
     Unknown,
@@ -33,6 +34,7 @@ impl Platform {
         match self {
             Self::Macos => "macos",
             Self::Windows => "windows",
+            Self::Linux => "linux",
             Self::Unknown => "unknown",
         }
     }

@@ -38,7 +38,7 @@ pub enum SkipReason {
     DuplicateDb,
 }
 
-fn is_blocked_path(path: &Path, blocked: &Blocked) -> bool {
+pub(super) fn is_blocked_path(path: &Path, blocked: &Blocked) -> bool {
     !blocked.is_empty() && path.to_str().is_some_and(|p| blocked.covers(p))
 }
 
@@ -129,7 +129,7 @@ pub fn parse_vscode_recent_json(bytes: &[u8]) -> Option<Vec<RawProject>> {
     Some(out)
 }
 
-fn try_read_vscode_db<S: std::hash::BuildHasher>(
+pub(super) fn try_read_vscode_db<S: std::hash::BuildHasher>(
     db_path: &Path,
     seen_dbs: &mut HashSet<PathBuf, S>,
     blocked: &Blocked,
@@ -246,13 +246,20 @@ pub fn read_zed_source(
         .join("db")
         .join(channel)
         .join("db.sqlite");
-    if is_blocked_path(&db_path, blocked) {
+    read_zed_db_at(&db_path, blocked)
+}
+
+pub(super) fn read_zed_db_at(
+    db_path: &Path,
+    blocked: &Blocked,
+) -> Result<Vec<RawProject>, SkipReason> {
+    if is_blocked_path(db_path, blocked) {
         return Err(SkipReason::Blocked);
     }
-    if std::fs::symlink_metadata(&db_path).is_err() {
+    if std::fs::symlink_metadata(db_path).is_err() {
         return Err(SkipReason::MissingOrUnreadable);
     }
-    let rows = read_zed_workspaces(&db_path, MAX_ENTRIES_PER_SOURCE).map_err(|err| match err {
+    let rows = read_zed_workspaces(db_path, MAX_ENTRIES_PER_SOURCE).map_err(|err| match err {
         ForeignDbError::UnknownSchema => SkipReason::Malformed,
         _ => SkipReason::MissingOrUnreadable,
     })?;

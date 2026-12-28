@@ -475,7 +475,7 @@ pub(crate) const COPY_IMAGE_TEXT: RowAction = RowAction::activate(
 );
 
 #[cfg_attr(
-    all(target_os = "windows", not(test)),
+    all(not(target_os = "macos"), not(test)),
     expect(
         dead_code,
         reason = "the macOS screenshots list is read on macOS and by the cross-OS table tests"
@@ -529,8 +529,35 @@ pub(crate) const WINDOWS_ACTIONS: [ActionSpec; 7] = [
     )),
 ];
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+// Share is omitted on Linux: there is no standard cross-compositor desktop share sheet.
+pub(crate) const LINUX_ACTIONS: [ActionSpec; 6] = [
+    ActionSpec::Fixed(PASTE_PRIMARY),
+    ActionSpec::Fixed(COPY_ALTERNATE),
+    ActionSpec::Fixed(QUICK_LOOK),
+    ActionSpec::Fixed(
+        RowAction::other(
+            RowActionKind::OpenWith,
+            Some(Shortcut::primary(
+                ShortcutKey::Letter(b'O'),
+                SHORTCUT_MOD_ALT,
+            )),
+            "Open With\u{2026}",
+        )
+        .with_flag(ROW_ACTION_FLAG_TERTIARY),
+    ),
+    ActionSpec::Fixed(COPY_PATH),
+    ActionSpec::Fixed(RowAction::other(
+        RowActionKind::MoveToTrash,
+        None,
+        "Move to Trash",
+    )),
+];
+
+#[cfg(target_os = "macos")]
 const ACTIONS: &[ActionSpec] = &MAC_ACTIONS;
+#[cfg(target_os = "linux")]
+const ACTIONS: &[ActionSpec] = &LINUX_ACTIONS;
 #[cfg(target_os = "windows")]
 const ACTIONS: &[ActionSpec] = &WINDOWS_ACTIONS;
 
@@ -847,7 +874,7 @@ impl Plugin for ScreenshotsPlugin {
     }
 
     fn row_actions(&self, stable_id: &str, _place: RowPlace, out: &mut ActionsOut) {
-        out.extend(ACTIONS);
+        out.extend_for_os(ACTIONS);
         if self.text_in_images_feature {
             let view = self.view.load();
             if let Some(&idx) = view.by_path.get(stable_id)

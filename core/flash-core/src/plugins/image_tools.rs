@@ -512,8 +512,20 @@ pub fn compute_output_path(
     None
 }
 
+#[cfg(not(target_os = "linux"))]
 const DEFAULT_PRESETS: &[ImageOp] = &[
     ImageOp::RemoveBackground,
+    ImageOp::ResizeWidth(1200),
+    ImageOp::ResizePercent(50),
+    ImageOp::Compress(80),
+    ImageOp::Convert(ImageFormat::Webp),
+    ImageOp::Convert(ImageFormat::Png),
+    ImageOp::Convert(ImageFormat::Jpg),
+];
+
+// Linux has no built-in Vision subject-isolation API, so omit Remove Background from default presets.
+#[cfg(target_os = "linux")]
+const DEFAULT_PRESETS: &[ImageOp] = &[
     ImageOp::ResizeWidth(1200),
     ImageOp::ResizePercent(50),
     ImageOp::Compress(80),
@@ -703,9 +715,12 @@ impl ImageToolsView {
             return vec![PlannedRow {
                 stable_id: "info.empty".to_owned(),
                 title: "No Image Selected".to_owned(),
-                subtitle:
+                subtitle: if cfg!(target_os = "linux") {
+                    "Select an image in your file manager, copy an image, or type e.g. resize 1200 ~/photo.png"
+                } else {
                     "Select an image in Finder, copy an image, or type e.g. resize 1200 ~/photo.png"
-                        .to_owned(),
+                }
+                .to_owned(),
                 accessory: String::new(),
                 program_key: None,
                 first_output: None,

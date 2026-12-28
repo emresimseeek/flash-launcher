@@ -1,7 +1,7 @@
 //! Codebase safety and size guards enforced by `cargo xtask guards`:
 //!
-//! 1. `#![forbid(unsafe_code)]` crate allowlist across all `core/` workspace crates.
-//! 2. 1,000-line cap on non-test, non-generated source files across Rust (`core/`),
+//! 1. `#![forbid(unsafe_code)]` crate allowlist across all `core/` and `apps/linux/` crates.
+//! 2. 1,000-line cap on non-test, non-generated source files across Rust (`core/` and `apps/linux/`),
 //!    C# (`apps/windows/Flash.{App,Kit,Core}/`), and Swift (`apps/mac/Flash/Sources/`).
 
 use std::path::{Path, PathBuf};
@@ -50,6 +50,8 @@ const WINDOWS_SOURCE_ROOTS: &[&str] = &[
 ];
 
 const MAC_SOURCE_ROOT: &str = "apps/mac/Flash/Sources";
+
+const LINUX_SOURCE_ROOT: &str = "apps/linux";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Summary {
@@ -138,7 +140,36 @@ fn check_unsafe_allowlist(root: &Path, violations: &mut Vec<String>) -> Result<u
         }
     }
 
-    Ok(crates.len())
+    let mut checked = crates.len();
+    let linux_dir = root.join(LINUX_SOURCE_ROOT);
+    let linux_crates = rust_crate_dirs(&linux_dir)?;
+    for (name, crate_dir) in &linux_crates {
+        let src_dir = crate_dir.join("src");
+        let roots: Vec<PathBuf> = ["lib.rs", "main.rs"]
+            .into_iter()
+            .map(|file| src_dir.join(file))
+            .filter(|path| path.is_file())
+            .collect();
+        if roots.is_empty() {
+            violations.push(format!(
+                "{}/src has neither lib.rs nor main.rs; cannot verify unsafe_code policy",
+                rel(root, crate_dir)
+            ));
+            continue;
+        }
+        for entry in roots {
+            let text = read_text(&entry)?;
+            if !has_crate_attr(&text, "#![forbid(unsafe_code)]") {
+                violations.push(format!(
+                    "{}: missing #![forbid(unsafe_code)] (apps/linux crate {name})",
+                    rel(root, &entry)
+                ));
+            }
+        }
+    }
+    checked += linux_crates.len();
+
+    Ok(checked)
 }
 
 fn check_source_line_cap(root: &Path, violations: &mut Vec<String>) -> Result<usize, TaskError> {
@@ -177,6 +208,19 @@ fn check_source_line_cap(root: &Path, violations: &mut Vec<String>) -> Result<us
     if mac_dir.is_dir() {
         for file in collect_files(&mac_dir, "swift", &|_| false)? {
             if is_generated_swift_file(&file) {
+                continue;
+            }
+            files_checked += 1;
+            check_line_count(root, &file, violations)?;
+        }
+    }
+
+    // 4. Rust (Linux): apps/linux/**/src/**/*.rs (excluding target/, tests/, benches/, and generated flash_tokens.rs)
+    let linux_dir = root.join(LINUX_SOURCE_ROOT);
+    for (_, crate_dir) in rust_crate_dirs(&linux_dir)? {
+        let src_dir = crate_dir.join("src");
+        for file in collect_files(&src_dir, "rs", &is_skipped_rust_dir)? {
+            if is_rust_test_file(&file) || is_generated_rust_file(&file) {
                 continue;
             }
             files_checked += 1;
@@ -293,6 +337,30 @@ fn is_generated_csharp_file(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|name| name.ends_with(".g.cs"))
+}
+
+fn rust_crate_dirs(root_dir: &Path) -> Result<Vec<(String, PathBuf)>, TaskError> {
+    if !root_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut crates = Vec::new();
+    if root_dir.join("Cargo.toml").is_file() && root_dir.join("src").is_dir() {
+        let name = root_dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("linux")
+            .to_owned();
+        crates.push((name, root_dir.to_owned()));
+    }
+    crates.extend(workspace_crate_dirs(root_dir)?);
+    crates.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(crates)
+}
+
+fn is_generated_rust_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|name| name == "flash_tokens.rs")
 }
 
 fn is_generated_swift_file(path: &Path) -> bool {

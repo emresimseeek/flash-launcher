@@ -33,10 +33,18 @@ impl Base {
     /// anything else wrong is [`IndexError::Corrupt`].
     pub fn open(path: &Path) -> Result<Base, IndexError> {
         let file = File::open(path).map_err(IndexError::io("opening the file index"))?;
-        let len = file
+        let meta = file
             .metadata()
-            .map_err(IndexError::io("opening the file index"))?
-            .len();
+            .map_err(IndexError::io("opening the file index"))?;
+        // On Linux opening a directory succeeds; report it as an I/O error rather than a short
+        // or unmappable file so callers never treat it as corrupt index bytes.
+        if meta.is_dir() {
+            return Err(IndexError::Io {
+                context: "opening the file index",
+                source: std::io::Error::from(std::io::ErrorKind::IsADirectory),
+            });
+        }
+        let len = meta.len();
         if len < HEADER_LEN as u64 {
             return Err(corrupt("file length"));
         }

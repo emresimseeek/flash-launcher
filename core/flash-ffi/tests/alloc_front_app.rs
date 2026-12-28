@@ -7,9 +7,8 @@ mod alloc_support;
 mod common;
 
 use std::ptr;
-use std::sync::atomic::Ordering;
 
-use alloc_support::{ALLOCS, SERIAL};
+use alloc_support::{ROLE_CALLER, SERIAL, by_role, since, watched};
 use common::Plain;
 use flash_ffi::{FlashStatus, flash_front_app_set};
 
@@ -28,23 +27,26 @@ fn setting_front_app_allocates_nothing() {
     assert_eq!(status, FlashStatus::Ok);
     assert!(err.is_null());
 
-    ALLOCS.store(0, Ordering::SeqCst);
-    for _ in 0..100 {
-        // SAFETY: valid core handle and byte slices.
-        unsafe {
-            assert_eq!(
-                flash_front_app_set(core, known.as_ptr(), known.len(), &raw mut err),
-                FlashStatus::Ok
-            );
-            assert_eq!(
-                flash_front_app_set(core, unknown.as_ptr(), unknown.len(), &raw mut err),
-                FlashStatus::Ok
-            );
-            assert_eq!(
-                flash_front_app_set(core, ptr::null(), 0, &raw mut err),
-                FlashStatus::Ok
-            );
+    // Only this thread counts: the core's own threads may still be starting.
+    let before = by_role();
+    watched(|| {
+        for _ in 0..100 {
+            // SAFETY: valid core handle and byte slices.
+            unsafe {
+                assert_eq!(
+                    flash_front_app_set(core, known.as_ptr(), known.len(), &raw mut err),
+                    FlashStatus::Ok
+                );
+                assert_eq!(
+                    flash_front_app_set(core, unknown.as_ptr(), unknown.len(), &raw mut err),
+                    FlashStatus::Ok
+                );
+                assert_eq!(
+                    flash_front_app_set(core, ptr::null(), 0, &raw mut err),
+                    FlashStatus::Ok
+                );
+            }
         }
-    }
-    assert_eq!(ALLOCS.load(Ordering::SeqCst), 0);
+    });
+    assert_eq!(since(before)[usize::from(ROLE_CALLER)], 0);
 }

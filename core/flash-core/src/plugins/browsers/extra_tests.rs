@@ -542,7 +542,8 @@ fn tail_plugin_answers_in_bookmarks_and_hides_on_disable() {
     };
     let mut sink = flash_search::Sink::new(10);
     view.search(&mut q, &mut sink);
-    assert_eq!(sink.finish().len(), 1);
+    let expected = usize::from(cfg!(target_os = "macos"));
+    assert_eq!(sink.finish().len(), expected);
 
     enabled.store(false, std::sync::atomic::Ordering::Release);
     let disabled_view = tail.view_in(Scope::Bookmarks, "", 0, "", 2);

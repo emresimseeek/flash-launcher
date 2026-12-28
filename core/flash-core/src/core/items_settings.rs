@@ -53,6 +53,9 @@ impl Core {
         };
         let (changed, unknown_zone) = calc.set_locale(locale);
         self.update_calendar_locale(locale);
+        if let Some(timers) = &self.timer_state {
+            timers.set_time_zone(calc.current_locale_tz().0);
+        }
         if unknown_zone {
             tracing::warn!(
                 target: "flash::core",

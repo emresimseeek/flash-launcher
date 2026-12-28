@@ -153,9 +153,7 @@ fn contacts_need_their_bit_and_switch() {
             .row_item_key(off_q, off_b, u32::try_from(idx).unwrap())
             .is_ok_and(|k| k == "commands:contacts.search")
     });
-    if cfg!(target_os = "windows") {
-        assert!(off_idx.is_none());
-    } else {
+    if cfg!(target_os = "macos") {
         let row_idx = off_idx.expect("discoverable Search Contacts command while switch is off");
         assert_eq!(
             with_bit_off
@@ -163,11 +161,13 @@ fn contacts_need_their_bit_and_switch() {
                 .unwrap(),
             Action::FlashCommand("settings:integrations".to_owned())
         );
+    } else {
+        assert!(off_idx.is_none());
     }
     with_bit_off
         .hotkey_set("commands:contacts.search", "cmd+shift+KeyK")
         .unwrap();
-    if !cfg!(target_os = "windows") {
+    if cfg!(target_os = "macos") {
         assert_eq!(
             with_bit_off.hotkey_fired("cmd+shift+KeyK").unwrap(),
             Action::FlashCommand("settings:integrations".to_owned())
@@ -522,15 +522,15 @@ fn the_command_follows_the_switch_and_scope_leave_clears_ram() {
         core.row_item_key(off_q, off_b, u32::try_from(idx).unwrap())
             .is_ok_and(|k| k == "commands:contacts.search")
     });
-    if cfg!(target_os = "windows") {
-        assert!(off_idx.is_none());
-    } else {
+    if cfg!(target_os = "macos") {
         let row_idx = off_idx.expect("discoverable Search Contacts row while switch is off");
         assert_eq!(
             core.activate(off_q, off_b, u32::try_from(row_idx).unwrap(), Pick::Primary)
                 .unwrap(),
             Action::FlashCommand("settings:integrations".to_owned())
         );
+    } else {
+        assert!(off_idx.is_none());
     }
 
     core.setting_set("contacts.enabled", "true").unwrap();
@@ -541,15 +541,15 @@ fn the_command_follows_the_switch_and_scope_leave_clears_ram() {
         core.row_item_key(on_q, on_b, u32::try_from(idx).unwrap())
             .is_ok_and(|k| k == "commands:contacts.search")
     });
-    if cfg!(target_os = "windows") {
-        assert!(match_idx.is_none());
-    } else {
+    if cfg!(target_os = "macos") {
         let row_idx = match_idx.expect("expected Search Contacts row");
         assert_eq!(
             core.activate(on_q, on_b, u32::try_from(row_idx).unwrap(), Pick::Primary)
                 .unwrap(),
             Action::ShowList("contacts".to_owned())
         );
+    } else {
+        assert!(match_idx.is_none());
     }
 
     core.set_contacts(&ashley_records()).unwrap();

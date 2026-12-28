@@ -1,0 +1,168 @@
+pkgname=flash-launcher
+pkgver=0.5.0 # x-release-please-version
+pkgrel=1
+pkgdesc='Fast, local-first keyboard launcher for Wayland (GTK4 + layer-shell)'
+arch=('x86_64' 'aarch64')
+url='https://flashlauncher.app'
+license=('MIT')
+depends=(
+  'cairo'
+  'fontconfig'
+  'libgcc'
+  'glib2'
+  'glibc'
+  'gtk4'
+  'gtk4-layer-shell'
+  'hicolor-icon-theme'
+  'pango'
+  'wayland'
+  'xdg-utils'
+)
+makedepends=(
+  'librsvg'
+  'pkgconf'
+  'rust'
+)
+optdepends=(
+  '1password-cli: 1Password CLI integration (AUR, op)'
+  'bitwarden-cli: Bitwarden CLI integration (bw)'
+  'bluez: Bluetooth device list, connect, and battery HUD (org.bluez)'
+  'awww: wallpaper of the Auto Theme tool'
+  'brightnessctl: hardware brightness for built-in displays'
+  'ddcutil: hardware brightness for external displays'
+  'espeak-ng: offline Read Aloud speech synthesis'
+  'ffmpeg: screen recording encode, camera mirror, image and video tools'
+  'gnome-keyring: Secret Service keyring for OAuth and sync secrets'
+  'grim: Wayland screenshots and Quick Capture'
+  'gsettings-desktop-schemas: dark/light color-scheme toggle via gsettings'
+  'gst-plugin-pipewire: PipeWire video source for screen recording'
+  'gst-plugins-bad-libs: pnmenc element for screen recording'
+  'gstreamer: gst-launch-1.0 pipeline for screen recording'
+  'gtk3: gtk-launch fallback for terminal and desktop targets'
+  'hyprland: runtime hotkeys, window management, paste chords, and DPMS'
+  'hyprlock: screen lock command (or swaylock/waylock/gtklock)'
+  'iproute2: IP address list in the IP Addresses scope'
+  'keepassxc: alternative Secret Service keyring daemon'
+  'libpulse: pactl audio device switching and volume control'
+  'networkmanager: Wi-Fi scanning and switching (org.freedesktop.NetworkManager)'
+  'nodejs: run TypeScript plugins (Node.js 24.12 or newer)'
+  'paru: optional AUR helper in the Packages scope (AUR)'
+  'pipewire-audio: pw-cat output for Ambient Noise generator'
+  'speech-dispatcher: spd-say backend for Read Aloud'
+  'tesseract: screen and image OCR'
+  'tesseract-data-eng: English OCR language data'
+  'tesseract-data-tur: Turkish OCR language data'
+  'upower: battery health and charging stats'
+  'util-linux: setsid detachment when launching applications'
+  'whisper-cpp: local dictation and voice notes'
+  'xdg-desktop-portal-hyprland: ScreenCast portal for screen recording'
+  'yay: optional AUR helper in the Packages scope (AUR)'
+)
+# Rust profile already enables LTO; disable makepkg GCC LTO flags for bundled C builds.
+options=('!lto')
+source=()
+sha256sums=()
+
+_repo_root() {
+  local root="${FLASH_SRC_DIR:-$startdir/../..}"
+  realpath "$root"
+}
+
+_cargo_cmd() {
+  local root="$1"
+  local channel
+  channel="$(sed -n 's/^channel = "\([^"]*\)"/\1/p' "$root/rust-toolchain.toml" | head -n1)"
+  if command -v rustc >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1 && [ -n "$channel" ]; then
+    local have_major have_minor need_major need_minor
+    have_major="$(rustc --version | awk '{print $2}' | cut -d. -f1)"
+    have_minor="$(rustc --version | awk '{print $2}' | cut -d. -f2)"
+    need_major="$(printf '%s' "$channel" | cut -d. -f1)"
+    need_minor="$(printf '%s' "$channel" | cut -d. -f2)"
+    if [ "${have_major:-0}" -gt "${need_major:-0}" ] || {
+      [ "${have_major:-0}" -eq "${need_major:-0}" ] && [ "${have_minor:-0}" -ge "${need_minor:-0}" ]
+    }; then
+      printf '%s\n' cargo
+      return 0
+    fi
+  fi
+  if command -v rustup >/dev/null 2>&1 && [ -n "$channel" ]; then
+    printf '%s\n' "rustup run $channel cargo"
+    return 0
+  fi
+  printf '%s\n' "Required Rust toolchain $channel not found via rustc or rustup." >&2
+  return 1
+}
+
+build() {
+  local root
+  root="$(_repo_root)"
+  if [ ! -f "$root/core/Cargo.toml" ] || [ ! -f "$root/apps/linux/Cargo.toml" ]; then
+    printf '%s\n' "Source checkout not found at $root (set FLASH_SRC_DIR to repo root)." >&2
+    return 1
+  fi
+
+  local cargo_bin
+  cargo_bin="$(_cargo_cmd "$root")"
+  # shellcheck disable=SC2206
+  local cargo_argv=($cargo_bin)
+
+  local core_target="${CARGO_TARGET_DIR:+$CARGO_TARGET_DIR/core}"
+  core_target="${core_target:-$srcdir/target-core}"
+  local linux_target="${CARGO_TARGET_DIR:+$CARGO_TARGET_DIR/linux}"
+  linux_target="${linux_target:-$srcdir/target-linux}"
+
+  (
+    cd "$root/core"
+    CARGO_TARGET_DIR="$core_target" "${cargo_argv[@]}" build --release --locked -p flash-box -p flash-cli
+  )
+  (
+    cd "$root/apps/linux"
+    CARGO_TARGET_DIR="$linux_target" "${cargo_argv[@]}" build --release --locked
+  )
+
+  rm -rf "$srcdir/icons"
+  mkdir -p "$srcdir/icons"
+  local size
+  for size in 16 24 32 48 64 128 256 512; do
+    rsvg-convert -w "$size" -h "$size" \
+      "$root/design/icon/svg/flash-kor.svg" \
+      -o "$srcdir/icons/${size}.png"
+  done
+
+  if [ -f "$root/CHANGELOG.md" ] && grep -q "^## $pkgver " "$root/CHANGELOG.md"; then
+    awk -v v="$pkgver" '$0 ~ "^## " { if (on) exit; if (index($0, "## " v " ") == 1) on = 1 } on' \
+      "$root/CHANGELOG.md" >"$srcdir/WhatsNew.md"
+  else
+    printf '%s\n' "No release notes for this build." >"$srcdir/WhatsNew.md"
+  fi
+}
+
+package() {
+  local root
+  root="$(_repo_root)"
+  local core_target="${CARGO_TARGET_DIR:+$CARGO_TARGET_DIR/core}"
+  core_target="${core_target:-$srcdir/target-core}"
+  local linux_target="${CARGO_TARGET_DIR:+$CARGO_TARGET_DIR/linux}"
+  linux_target="${linux_target:-$srcdir/target-linux}"
+
+  install -Dm755 "$linux_target/release/flash-linux" "$pkgdir/usr/bin/flash-linux"
+  install -Dm755 "$core_target/release/flash-box" "$pkgdir/usr/lib/flash/flash-box"
+  install -Dm755 "$core_target/release/flash" "$pkgdir/usr/lib/flash/flash"
+
+  install -Dm644 "$startdir/app.flashlauncher.flash.desktop" \
+    "$pkgdir/usr/share/applications/app.flashlauncher.flash.desktop"
+  install -Dm644 "$startdir/flash.service" \
+    "$pkgdir/usr/lib/systemd/user/flash.service"
+  install -Dm644 "$srcdir/WhatsNew.md" "$pkgdir/usr/share/flash/WhatsNew.md"
+
+  local size
+  for size in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "$srcdir/icons/${size}.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/app.flashlauncher.flash.png"
+  done
+  install -Dm644 "$root/design/icon/svg/flash-kor.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/app.flashlauncher.flash.svg"
+
+  install -Dm644 "$root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$root/NOTICE" "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+}

@@ -414,6 +414,24 @@ pub fn is_protected_system_path(path: &Path) -> bool {
             return true;
         }
     }
+    #[cfg(target_os = "linux")]
+    {
+        for subtree in [
+            "/lib", "/lib64", "/boot", "/efi", "/proc", "/sys", "/run", "/root", "/srv", "/opt",
+        ] {
+            // Removable drives are mounted for the user below `/run/media`.
+            if unix_path_is_or_under(trimmed, subtree)
+                && !(subtree == "/run" && trimmed.starts_with("/run/media/"))
+            {
+                return true;
+            }
+        }
+        for exact in ["/home", "/mnt", "/media"] {
+            if trimmed == exact {
+                return true;
+            }
+        }
+    }
 
     // Windows drive roots and system subtrees.
     let lower = trimmed.replace('/', "\\").to_ascii_lowercase();

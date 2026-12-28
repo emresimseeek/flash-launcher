@@ -389,12 +389,17 @@ fn tail_rows_follow_the_states() {
     .unwrap();
     let (q, block_no, rows) = open_tabs_scope(&core, &rx, "");
     let titles: Vec<_> = rows.iter().map(|r| r.title.as_str()).collect();
+    let no_answer = if cfg!(target_os = "linux") {
+        "The browser did not answer for One"
+    } else {
+        "macOS did not answer for One"
+    };
     assert_eq!(
         titles,
         [
             "Allow Flash to list Safari's tabs",
             "Flash may not list Google Chrome's tabs",
-            "macOS did not answer for One",
+            no_answer,
             "Two did not answer",
         ]
     );

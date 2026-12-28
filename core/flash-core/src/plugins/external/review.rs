@@ -885,11 +885,17 @@ fn kind_label(kind: DetectedFolderKind, manifest: Option<&Manifest>) -> &'static
 
 fn runs_as_text(kind: DetectedFolderKind, os: Os) -> &'static str {
     match (kind, os) {
+        (DetectedFolderKind::Local, Os::Macos) if cfg!(target_os = "linux") => {
+            "Runs as a program on this computer with your user's rights. Flash cannot limit what it reads, writes or sends. The lists below are what its author declares; Flash does not enforce them."
+        }
         (DetectedFolderKind::Local, Os::Macos) => {
             "Runs as a program on this Mac with your user's rights. Flash cannot limit what it reads, writes or sends. The lists below are what its author declares; Flash does not enforce them."
         }
         (DetectedFolderKind::Local, Os::Windows) => {
             "Runs as a program on this PC with your user's rights. Flash cannot limit what it reads, writes or sends. The lists below are what its author declares; Flash does not enforce them."
+        }
+        (DetectedFolderKind::Scripts, Os::Macos) if cfg!(target_os = "linux") => {
+            "Each script runs as a program on this computer with your user's rights."
         }
         (DetectedFolderKind::Scripts, Os::Macos) => {
             "Each script runs as a program on this Mac with your user's rights."
@@ -905,15 +911,20 @@ fn runs_as_text(kind: DetectedFolderKind, os: Os) -> &'static str {
 
 fn platforms_label(platforms: Option<&[String]>) -> &'static str {
     let Some(list) = platforms else {
-        return "macOS and Windows";
+        return "All platforms";
     };
     let has_mac = list.iter().any(|p| p == "macos");
     let has_win = list.iter().any(|p| p == "windows");
-    match (has_mac, has_win) {
-        (true, true) => "macOS and Windows",
-        (true, false) => "macOS only",
-        (false, true) => "Windows only",
-        (false, false) => "None",
+    let has_linux = list.iter().any(|p| p == "linux");
+    match (has_mac, has_win, has_linux) {
+        (true, true, true) => "macOS, Windows, and Linux",
+        (true, true, false) => "macOS and Windows",
+        (true, false, true) => "macOS and Linux",
+        (false, true, true) => "Windows and Linux",
+        (true, false, false) => "macOS only",
+        (false, true, false) => "Windows only",
+        (false, false, true) => "Linux only",
+        (false, false, false) => "None",
     }
 }
 

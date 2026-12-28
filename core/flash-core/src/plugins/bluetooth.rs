@@ -159,18 +159,23 @@ impl BluetoothView {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
+const NO_BLUETOOTH: &str = "No Bluetooth on this Mac";
+#[cfg(target_os = "linux")]
+const NO_BLUETOOTH: &str = "No Bluetooth on this computer";
+
 fn status_row(status: RadioStatus, empty: bool) -> Option<(BtRow, Vec<String>)> {
     if status.power == RadioPower::Unavailable {
         return Some((
             BtRow {
                 stable_id: "status.unavailable".to_owned(),
-                title: "No Bluetooth on this Mac".to_owned(),
+                title: NO_BLUETOOTH.to_owned(),
                 subtitle: String::new(),
                 accessory: "",
                 icon_key: "bluetooth.other",
                 kind: BtRowKind::StatusNone,
             },
-            vec!["No Bluetooth on this Mac".to_owned()],
+            vec![NO_BLUETOOTH.to_owned()],
         ));
     }
     if status.access == RadioAccess::Denied {
@@ -610,7 +615,12 @@ mod tests {
                 &[],
             )
             .unwrap();
-        assert_eq!(browse(&plugin)[0].1, "No Bluetooth on this Mac");
+        let expected = if cfg!(target_os = "linux") {
+            "No Bluetooth on this computer"
+        } else {
+            "No Bluetooth on this Mac"
+        };
+        assert_eq!(browse(&plugin)[0].1, expected);
 
         plugin
             .set_devices(

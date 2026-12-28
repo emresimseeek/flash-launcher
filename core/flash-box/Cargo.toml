@@ -22,8 +22,18 @@ serde.workspace = true
 serde_json.workspace = true
 wasmtime.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock.workspace = true
+libc.workspace = true
+rustix.workspace = true
+seccompiler.workspace = true
+
 [dev-dependencies]
 flash-testkit.workspace = true
+
+[[test]]
+name = "linux_sandbox"
+required-features = ["test-hooks"]
 
 [lints]
 workspace = true

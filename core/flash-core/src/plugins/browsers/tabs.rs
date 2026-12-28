@@ -670,7 +670,11 @@ fn build_tab_tail_entries(states: &[BrowserStateInput], apps: &[AppRecord]) -> V
             BrowserTabsState::NoAnswer => out.push(TabTailEntry {
                 app: st.app.clone(),
                 state: st.state,
-                title: format!("macOS did not answer for {browser}"),
+                title: if cfg!(target_os = "linux") {
+                    format!("The browser did not answer for {browser}")
+                } else {
+                    format!("macOS did not answer for {browser}")
+                },
                 icon_key: "browsers.denied",
                 stable_id: format!("tabs/no_answer/{}", st.app),
                 actionable: true,

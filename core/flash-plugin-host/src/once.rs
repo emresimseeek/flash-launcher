@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::api::{ProbeRun, SpawnSpec};
-use crate::box_code::compile_confinement;
+use crate::box_code::{BoxSandboxLevel, compile_confinement, parse_sandbox_level_from_stderr};
 use crate::os;
 use crate::program::{Capture, RunOutcome, RunSpec, RunStop, run};
 
@@ -92,6 +92,8 @@ pub struct CompileRun {
     pub stdout: Vec<u8>,
     /// Stderr failure line(s), up to 4 KiB.
     pub stderr: String,
+    /// Containment level reported by `flash-box` on stderr, if any.
+    pub sandbox_level: BoxSandboxLevel,
 }
 
 /// Runs `flash-box compile` in the box helper's confinement, feeding `wasm_bytes` on piped
@@ -176,6 +178,7 @@ pub fn run_compile_once(
     }
     let _ = fs::remove_file(&out_path);
     let (stderr, _) = read_and_remove_captured(&err_path, 4096).unwrap_or_default();
+    let sandbox_level = parse_sandbox_level_from_stderr(&stderr);
     let exit_code = if is_timed_out {
         None
     } else {
@@ -186,6 +189,7 @@ pub fn run_compile_once(
         is_timed_out,
         stdout,
         stderr,
+        sandbox_level,
     })
 }
 

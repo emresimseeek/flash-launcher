@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — 2026-12-28
+
+### Highlights
+
+- **Flash for Arch Linux:** A native GTK 4 app for Wayland and Hyprland with the same launcher, clipboard history, notes and tasks, calendar, files, window management, dictation, screenshots, screen recording and settings as on macOS. It includes the plugin store and account sync, and comes as a package and as a signed pacman repository.
+- **Store plugins stay after a restart:** Plugins installed from the store are loaded at start again when no other plugin is installed.
+- **Timers in local time:** A running timer shows when it ends in your time zone.
+
 ## 0.4.0 — 2026-12-20
 
 ### Highlights

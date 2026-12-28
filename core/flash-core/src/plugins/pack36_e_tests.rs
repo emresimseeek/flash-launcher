@@ -289,12 +289,25 @@ fn pack36_e_scopes_roundtrip_and_gating() {
         );
     }
 
-    let (q1, b1, rows1) = search_rows(&core, &rx, Scope::AppLeftovers, "");
-    assert!(rows1.len() >= 2);
-    let act1 = core
-        .activate(q1, b1, 0, Pick::Primary)
-        .expect("copy leftover report");
-    assert!(matches!(act1, Action::CopyText(ref s) if s.contains("GhostTool")));
+    if cfg!(target_os = "linux") {
+        let res = core.search(&SearchRequest {
+            text: "",
+            scope: Scope::AppLeftovers,
+            limit: 0,
+            offset: 0,
+            plugin: "",
+            clip_kinds: 0,
+            tag: "",
+        });
+        assert!(matches!(res, Err(Error::InvalidArgument { what: "scope" })));
+    } else {
+        let (q1, b1, rows1) = search_rows(&core, &rx, Scope::AppLeftovers, "");
+        assert!(rows1.len() >= 2);
+        let act1 = core
+            .activate(q1, b1, 0, Pick::Primary)
+            .expect("copy leftover report");
+        assert!(matches!(act1, Action::CopyText(ref s) if s.contains("GhostTool")));
+    }
 
     let (q2, b2, rows2) = search_rows(
         &core,

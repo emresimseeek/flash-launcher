@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 #[cfg(target_os = "macos")]
 use std::sync::{Arc, Condvar, Mutex};
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use std::time::Duration;
 #[cfg(target_os = "macos")]
 use std::time::Instant;
@@ -16,19 +17,25 @@ use flash_testkit::Scratch;
 use crate::abi::ProgramDone;
 #[cfg(target_os = "macos")]
 use crate::abi::ProgramOutcome;
-use crate::abi::{Pick, PluginId, RecordKind};
+use crate::abi::RecordKind;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use crate::abi::{Pick, PluginId};
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::action::Action;
 #[cfg(target_os = "macos")]
 use crate::core::Event;
 use crate::core::{Core, CoreConfig};
 use crate::error::ErrorKind;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::home::HomeRequest;
 use crate::plugins::apple_shortcuts::{MAX_APPLE_SHORTCUTS, parse_list};
 #[cfg(target_os = "macos")]
 use crate::program_runs::ProgramRunner;
 #[cfg(target_os = "macos")]
 use crate::row_actions::RowActionKind;
-use crate::test_support::block::{Block, read_block};
+use crate::test_support::block::Block;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use crate::test_support::block::read_block;
 use crate::test_support::events::{Got, channel_sink};
 use crate::test_support::query::req;
 use crate::test_support::wait::wait_for;
@@ -92,9 +99,21 @@ fn bluet_finds_bluetooth_in_root() {
 
     let q = core.search(&req("bluet")).unwrap();
     let block = wait_for_results(&rx, q);
-    assert!(!block.rows.is_empty() && block.rows[0].title == "Bluetooth");
-    assert_eq!(block.rows[0].kind, RecordKind::SettingsPane as u16);
-    assert_eq!(block.rows[0].plugin, PluginId::SETTINGS_PANES);
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        assert!(!block.rows.is_empty() && block.rows[0].title == "Bluetooth");
+        assert_eq!(block.rows[0].kind, RecordKind::SettingsPane as u16);
+        assert_eq!(block.rows[0].plugin, PluginId::SETTINGS_PANES);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    assert!(
+        block
+            .rows
+            .iter()
+            .all(|r| r.kind != RecordKind::SettingsPane as u16),
+        "Linux has no settings panes yet, got {:?}",
+        block.rows
+    );
 }
 
 #[test]
@@ -111,30 +130,42 @@ fn pane_rows_learn() {
 
     let q = core.search(&req("bluetooth")).unwrap();
     let block = wait_for_results(&rx, q);
-    let action = core.activate(q, block.block_no, 0, Pick::Primary).unwrap();
-    #[cfg(target_os = "macos")]
-    assert_eq!(
-        action,
-        Action::OpenUrl("x-apple.systempreferences:com.apple.BluetoothSettings".into())
-    );
-    #[cfg(not(target_os = "macos"))]
-    assert_eq!(action, Action::OpenUrl("ms-settings:bluetooth".into()));
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        let action = core.activate(q, block.block_no, 0, Pick::Primary).unwrap();
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            action,
+            Action::OpenUrl("x-apple.systempreferences:com.apple.BluetoothSettings".into())
+        );
+        #[cfg(target_os = "windows")]
+        assert_eq!(action, Action::OpenUrl("ms-settings:bluetooth".into()));
 
-    core.flush(Duration::from_secs(2)).unwrap();
-    let (home_bytes, sections) = core
-        .home(&HomeRequest {
-            suggestion_limit: 8,
-            whats_new: false,
-            fill_rows: 0,
-            ..HomeRequest::default()
-        })
-        .unwrap();
-    let home = read_block(&home_bytes);
-    assert!(sections.suggested >= 1);
+        core.flush(Duration::from_secs(2)).unwrap();
+        let (home_bytes, sections) = core
+            .home(&HomeRequest {
+                suggestion_limit: 8,
+                whats_new: false,
+                fill_rows: 0,
+                ..HomeRequest::default()
+            })
+            .unwrap();
+        let home = read_block(&home_bytes);
+        assert!(sections.suggested >= 1);
+        assert!(
+            home.rows
+                .iter()
+                .any(|r| r.kind == RecordKind::SettingsPane as u16 && r.title == "Bluetooth")
+        );
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     assert!(
-        home.rows
+        block
+            .rows
             .iter()
-            .any(|r| r.kind == RecordKind::SettingsPane as u16 && r.title == "Bluetooth")
+            .all(|r| r.kind != RecordKind::SettingsPane as u16),
+        "Linux has no settings panes yet, got {:?}",
+        block.rows
     );
 }
 

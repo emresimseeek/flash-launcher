@@ -291,7 +291,11 @@ pub const LAUNCHER_SCHEMA: Schema = Schema {
             key: "navigation_keys",
             kind: SettingKind::String,
             default: "\"standard\"",
-            doc: "Extra keys that move the selection: \"standard\" is macOS's Control-N and Control-P; \"vim\" adds Control-J and Control-K.",
+            doc: if cfg!(target_os = "linux") {
+                "Extra keys that move the selection: \"standard\" is Control-N and Control-P; \"vim\" adds Control-J and Control-K."
+            } else {
+                "Extra keys that move the selection: \"standard\" is macOS's Control-N and Control-P; \"vim\" adds Control-J and Control-K."
+            },
             check: Some(check_navigation_keys),
             sync: SyncRule::PLAIN,
         },
@@ -315,7 +319,11 @@ pub const LAUNCHER_SCHEMA: Schema = Schema {
             key: "input_source_macos",
             kind: SettingKind::String,
             default: "\"\"",
-            doc: "The keyboard layout Flash switches to while it is open on a Mac, by input source id; empty keeps yours.",
+            doc: if cfg!(target_os = "linux") {
+                "Keyboard layout input source id (ignored on this computer)."
+            } else {
+                "The keyboard layout Flash switches to while it is open on a Mac, by input source id; empty keeps yours."
+            },
             check: Some(check_input_source_macos),
             sync: SyncRule::PLAIN,
         },

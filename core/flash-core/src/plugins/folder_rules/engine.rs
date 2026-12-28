@@ -237,12 +237,31 @@ pub fn is_forbidden_system_dir(path: &Path) -> bool {
         "c:/program files (x86)",
         "c:/programdata",
     ];
-    forbidden.iter().any(|prefix| {
+    if forbidden.iter().any(|prefix| {
         lower == *prefix
             || lower
                 .strip_prefix(prefix)
                 .is_some_and(|rest| rest.starts_with('/'))
-    })
+    }) {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let linux_prefixes = [
+            "/lib", "/lib64", "/boot", "/efi", "/root", "/run", "/srv", "/opt",
+        ];
+        if linux_prefixes.iter().any(|prefix| {
+            let under = lower == *prefix
+                || lower
+                    .strip_prefix(prefix)
+                    .is_some_and(|rest| rest.starts_with('/'));
+            // Removable drives are mounted for the user below `/run/media`.
+            under && !(*prefix == "/run" && lower.starts_with("/run/media/"))
+        }) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Validates that a rule directory path is absolute, contains no `..` traversal, and is not a

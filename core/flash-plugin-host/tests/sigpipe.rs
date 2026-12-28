@@ -1,8 +1,7 @@
 //! A write to a dead plugin's stdin fails instead of killing Flash. Rust ignores SIGPIPE in every
-//! binary it starts, so on macOS this binary puts it back to the default first, as in an app that
-//! links the core; that changes the whole process, hence a test binary of its own with one test.
-//! Linux has no guard and keeps the ignored disposition (no app links the core there); Windows
-//! raises no SIGPIPE. Both expect the broken-pipe error alone.
+//! binary it starts, so on macOS and Linux this binary puts it back to the default first, as in an
+//! app that links the core or resets the disposition; that changes the whole process, hence a test
+//! binary of its own with one test. Windows raises no SIGPIPE and expects the broken-pipe error.
 
 use std::io::Write;
 use std::time::Duration;
@@ -11,7 +10,7 @@ use flash_plugin_host::{Spawn, SpawnSpec};
 
 #[test]
 fn a_write_to_a_dead_plugin_fails_and_the_writer_lives() {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     flash_plugin_host::os::test_support::reset_sigpipe_default();
     let scratch = flash_testkit::Scratch::new("plugin-host-sigpipe", "dead");
     let folder = scratch.path().join("bin");

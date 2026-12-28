@@ -259,11 +259,11 @@ impl FallbacksView {
                 "Add Reminder",
             ));
         }
-        if presence.app_note_create {
-            let fallback_title = if cfg!(target_os = "windows") {
-                "Create Note"
-            } else {
+        if presence.app_note_create && !cfg!(target_os = "linux") {
+            let fallback_title = if cfg!(target_os = "macos") {
                 "Create Apple Note"
+            } else {
+                "Create Note"
             };
             eligible.push(command_entry(
                 ADD_APP_NOTE,

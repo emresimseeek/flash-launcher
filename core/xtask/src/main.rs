@@ -32,7 +32,7 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 enum TaskError {
     #[error(
-        "usage: cargo xtask gen [--check header|bindings] | cargo xtask names | cargo xtask freeze --check|--update | cargo xtask budgets [--clear|--rebaseline|--retry] | cargo xtask affected [--mac|--windows|--sdk] | cargo xtask gate-scope | cargo xtask docrefs [--changed] | cargo xtask tokens [--check] | cargo xtask ui-values | cargo xtask guards | cargo xtask protocol [--check] | cargo xtask places [--check] | cargo xtask release-deps | cargo xtask ui-suite [--pass] <tree> | cargo xtask sweep [--after-check <start>]"
+        "usage: cargo xtask gen [--check header|bindings] | cargo xtask names | cargo xtask freeze --check|--update | cargo xtask budgets [--clear|--rebaseline|--retry] | cargo xtask affected [--mac|--windows|--linux|--sdk] | cargo xtask gate-scope | cargo xtask docrefs [--changed] | cargo xtask tokens [--check] | cargo xtask ui-values | cargo xtask guards | cargo xtask protocol [--check] | cargo xtask places [--check] | cargo xtask release-deps | cargo xtask ui-suite [--pass] <tree> | cargo xtask sweep [--after-check <start>]"
     )]
     Usage,
     #[error("{path}: {source}")]
@@ -214,6 +214,7 @@ fn run(paths: &Paths, args: &[&str]) -> Result<(), TaskError> {
         ["affected"] => print_affected(paths, None),
         ["affected", "--mac"] => print_affected(paths, Some(App::Mac)),
         ["affected", "--windows"] => print_affected(paths, Some(App::Windows)),
+        ["affected", "--linux"] => print_affected(paths, Some(App::Linux)),
         ["affected", "--sdk"] => print_affected(paths, Some(App::Sdk)),
         ["gate-scope"] => {
             gate_scope::print_gate_scope(paths);
@@ -246,6 +247,7 @@ fn write_generated(paths: &Paths) -> Result<(), TaskError> {
 enum App {
     Mac,
     Windows,
+    Linux,
     Sdk,
 }
 
@@ -263,6 +265,10 @@ fn print_affected(paths: &Paths, app: Option<App>) -> Result<(), TaskError> {
         }
         Some(App::Windows) => {
             println!("{}", affected::windows_scope(&changed).render());
+            return Ok(());
+        }
+        Some(App::Linux) => {
+            println!("{}", affected::linux_scope(&changed).render());
             return Ok(());
         }
         Some(App::Sdk) => {
