@@ -44,7 +44,7 @@
 
 - **macOS (Apple Silicon, macOS 26+):** Ships as one unified Developer ID-signed and Apple-notarized `Flash.app` DMG from [GitHub Releases](https://github.com/emresimseeek/flash-launcher/releases/latest), alongside dated SemVer **Nightly** pre-releases (`v*-nightly.YYYYMMDD.<run>`) on the [Releases page](https://github.com/emresimseeek/flash-launcher/releases). Switch channels anytime in **Settings → General → Update track (`Stable` / `Nightly`)** without losing macOS permissions or settings.
 - **Windows 11:** Native WinUI 3 + NativeAOT app featuring the Spatial Glass Dock, Dynamic Island / Top Bar, Fluent 2 Settings, and Space Black Matte / Warm Cream / live System & Accent themes — The package carries its Microsoft Store identity since `v0.4.0`; GitHub Releases contain no Windows build, so build it from source using the steps below.
-- **Arch Linux (x86_64):** Native GTK4 app built for Wayland and tested on Hyprland. Install it from the signed [pacman repository](#arch-linux-repository), or download the `flash-launcher-*-x86_64.pkg.tar.zst` package from [GitHub Releases](https://github.com/emresimseeek/flash-launcher/releases/latest) and run `sudo pacman -U <file>`. Other distributions and desktops are not supported.
+- **Arch Linux (x86_64):** Native GTK4 app built for Wayland and tested on Hyprland. Install it from the signed [pacman repository](#arch-linux-repository), or download the `flash-launcher-*-x86_64.pkg.tar.zst` package from [the v0.5.0 release](https://github.com/emresimseeek/flash-launcher/releases/tag/v0.5.0) and run `sudo pacman -U <file>`. Other distributions and desktops are not supported.
 
 Verify any release download against `SHA256SUMS.txt` (macOS) or `SHA256SUMS-linux.txt` (Arch Linux):
 
